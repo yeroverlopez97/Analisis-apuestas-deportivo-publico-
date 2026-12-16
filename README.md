@@ -8,7 +8,7 @@ Este repo privado (`usuario/analisis-apuestas-deportivas`) guarda el
 
 - **Ejecutar el bot**: Python 3.10+, sin dependencias. Clona el repo y
   sigue «Ejecutarlo hoy» más abajo (`--demo`, tests, `--scan`, `--estudio`).
-  Las claves (OddsPapi, Telegram) nunca van en el repo: viven en el
+  Las claves (OddsPapi, PropLine, Telegram) nunca van en el repo: viven en el
   almacenamiento seguro de Muse / variables de entorno.
 - **Trabajar desde GitHub**: puedes leer y editar el código del bot aquí.
   Ojo: los cambios hechos en Muse **no suben solos** a GitHub, y los
@@ -20,7 +20,7 @@ Este repo privado (`usuario/analisis-apuestas-deportivas`) guarda el
   fuente no se puede exportar; en `panel/README.md` está qué hace, el
   contrato de datos bot → panel y cómo pedir cambios. La versión
   compartida para un amigo es una foto estática que se republica con el
-  toque de el usuario tras cada escaneo.
+  toque del usuario tras cada escaneo.
 - **No se sincroniza**: `data/alerts.sqlite`, `data/panel-alertas.json`,
   cachés, estudios generados ni claves. Son datos vivos de Muse.
 
@@ -65,6 +65,7 @@ python3 main.py --demo          # datos FICTICIOS etiquetados [DEMO]
 python3 -m unittest discover -s tests -v
 python3 main.py --budget-check  # coste en créditos del directo
 python3 main.py --health        # salud sin red ni gasto: frescura, duplicados, caducadas, cobertura 5+5, respaldo, cierre, presupuesto
+python3 main.py --fuentes-gratis # contexto gratuito en sombra: ESPN summary, clima, fatiga/defensa NBA, contrastes
 python3 main.py --list-alerts   # alertas registradas en SQLite
 ```
 
@@ -358,6 +359,36 @@ peticiones (descubrimiento + fixtures + 3 odds), presupuesto
 22→29/250, **cero alertas** sobre el umbral y sin props activas de
 Winamax en esos partidos. Es un resultado válido: la mayoría de
 escaneos no encontrarán valor del +3 % contra referencias sharp.
+
+### PropLine conectado: rastreo gratuito de preselección (`bot/propline.py`)
+
+Clave gratuita guardada por la vía segura como conexión
+`custom.propline` (host `api.prop-line.com`, header `X-API-Key`;
+nunca en código, config, logs ni chat). Plan gratuito verificado el
+2026-12-16: **1.000 peticiones/día**. El bot se autoimpone un tope
+conservador de **20 llamadas/día** y caché de 30 minutos por deporte.
+
+Cada escaneo/estudio rastrea con **una llamada por deporte** todos
+los partidos NBA de la ventana (props de puntos, rebotes,
+asistencias, triples y PRA) y los de las cinco ligas (1X2 y totales
+1,5/2,5/3,5), calcula un **consenso no-vig entre casas
+tradicionales** (fuera DFS pick'em, exchanges y el Winamax francés,
+que no trae props NBA ni es Winamax ES; fuera también libros con
+cobertura testimonial) y ordena los partidos por candidatos
+desalineados frente a ese consenso. OddsPapi se gasta después solo
+confirmando la **cuota real de Winamax ES** en los partidos
+elegidos, dentro del mismo tope de presupuesto de siempre y
+respetando inminentes (≤6 h) y reparto por competición.
+
+Límite honesto: PropLine es **referencia de mercado, no cuota
+apostable en España**. Nunca crea alertas ni baja umbrales: la
+doble confirmación (Winamax ES + referencia sharp / frecuencia)
+sigue mandando. Si PropLine falla, el escaneo sigue como antes
+(fallo blando). La salida del escaneo/estudio reporta partidos
+rastreados, candidatos top de rastreo y partidos confirmados con
+OddsPapi. Prueba real 2026-12-16: 6 llamadas PropLine rastrearon
+los 13 partidos NBA de la madrugada (antes se miraban 3-4 con
+OddsPapi) más el fútbol en ventana de 48 h; gasto OddsPapi cero.
 
 ### Modo estudio (`--estudio`)
 
@@ -850,3 +881,19 @@ Estructura de empresa por agentes (matemáticas, datos, calidad/erratas y UX, ec
 - Precisión intacta: doble confirmación y umbrales sin relajar.
   Puntos/asistencias/PRA siguen a cero evaluadas hasta que la foto
   de cobertura del feed demuestre si Winamax trae líneas activas.
+
+
+## Fuentes gratuitas de contexto (2026-12-16)
+
+`bot/free_sources.py` integra a coste cero y sin cuenta nueva: ESPN
+summary (sede, alineación cuando se publica, tiros/córners/faltas tras
+el partido, lesiones NBA), Open-Meteo (clima fútbol, CC BY 4.0 no
+comercial), Hoops Menu (fatiga/viaje NBA, CC BY 4.0), Hoops Nightly
+(defensa por posición y minutos perdidos por bajas, CC BY 4.0),
+OpenFootball (cinco ligas, CC0) y OpenLigaDB (Bundesliga, ODbL).
+Exporta `data/contexto-fuentes.json`, se refresca con fallo blando al
+empezar escaneo/estudio y sale en la pestaña Fuentes de GitHub Pages.
+Es contexto en sombra: no crea alertas ni baja la doble confirmación.
+Candidatas con clave gratuita pendientes de OK del usuario: PitchAPI
+(xG/alineaciones fútbol), DunkAPI (NBA), PulseScore/The Odds API
+(referencia/CLV). Detalle y descartadas en `fuentes-informacion.md`.

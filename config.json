@@ -339,6 +339,22 @@
         "output_dir": "estudios",
         "note": "Modo estudio (--estudio): informe de análisis con el EV de cada selección ordenado, marcado alerta (>= umbral) / cerca (0 a umbral, solo contexto, no recomendación) / sin valor, sección de combinadas dobles >1,50 de partidos distintos (ver sección combinadas), props NBA activas de Winamax ES con proyección y frecuencia 5/10/20, y lesiones ESPN. Respeta siempre el tope automático de presupuesto (como --scan) y reutiliza la caché de fixtures; reparte los partidos entre competiciones. Guarda el informe en estudios/AAAA-MM-DD-HHMM.md. No registra alertas ni envía Telegram."
       }
+    },
+    "propline": {
+      "status": "conectado (clave gratuita vía segura custom.propline, 1000 peticiones/día verificadas 2026-12-16); capa de rastreo/preselección en bot/propline.py",
+      "base_url": "https://api.prop-line.com/v1",
+      "credential_name": "custom.propline",
+      "cache_dir": "data/cache/propline",
+      "cache_ttl_minutes": 30,
+      "max_calls_per_day": 20,
+      "enabled": true,
+      "note": "SOLO preselección gratuita: 1 llamada por deporte rastrea NBA (props puntos/rebotes/asistencias/triples/PRA) y las cinco ligas (1X2/totales) con consenso no-vig de casas tradicionales (fuera DFS pick'em, exchanges y Winamax FR, que no trae props NBA ni es Winamax ES). Ordena dónde gastar OddsPapi confirmando la cuota real de Winamax ES; nunca crea alertas ni baja la doble confirmación. Fallo blando: si PropLine falla, el escaneo sigue como antes. Tope propio 20 llamadas/día y caché 30 min, muy por debajo de la cuota gratuita."
+    },
+    "free_context": {
+      "enabled": true,
+      "window_hours": 36,
+      "status": "integrado en sombra 2026-12-16 (bot/free_sources.py, --fuentes-gratis): ESPN summary, Open-Meteo, Hoops Menu, Hoops Nightly, OpenFootball y OpenLigaDB; sin clave ni gasto OddsPapi",
+      "note": "Solo contexto/contraste para panel y GitHub Pages (data/contexto-fuentes.json). No crea ni promueve alertas, no sustituye Winamax ES y no baja la doble confirmación. Atribuciones: Open-Meteo CC BY 4.0 uso no comercial; Hoops Menu/Nightly CC BY 4.0; OpenFootball CC0; OpenLigaDB ODbL. ESPN summary es API pública no oficial sin SLA."
     }
   },
   "football_model": {

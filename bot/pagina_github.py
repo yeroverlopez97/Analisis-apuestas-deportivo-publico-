@@ -376,10 +376,69 @@ def _secciones_foto(foto):
     return sen, nba, par, con
 
 
+def _seccion_fuentes(datos, ahora):
+    """Contexto gratuito en sombra: qué aporta cada fuente, sin picks."""
+    if not datos:
+        return ("<p class='muted'>Foto de fuentes gratuitas pendiente "
+                "(python3 main.py --fuentes-gratis).</p>")
+    cov = datos.get("coverage") or {}
+    out = [_frescura("fuentes gratuitas", datos.get("generated_at"), ahora),
+           "<p class='llano'>Contexto para estudiar mejor. <b>No crea "
+           "alertas</b> ni cambia la regla: Winamax ES es la única cuota "
+           "apostable y la alerta exige doble confirmación.</p>",
+           f"<p class='muted'>{cov.get('football_matches', 0)} partidos de "
+           f"fútbol y {cov.get('nba_matches', 0)} NBA con contexto · "
+           f"clima en {cov.get('football_weather', 0)} · alineaciones "
+           f"publicadas {cov.get('football_lineups_published', 0)} · "
+           f"fatiga NBA {cov.get('nba_travel_context', 0)} · defensa por "
+           f"posición {cov.get('nba_defense_context', 0)}.</p>"]
+    tarjetas = []
+    for fuente in datos.get("sources") or []:
+        tarjetas.append(
+            f"<article class='card'><strong>{html.escape(fuente.get('name',''))}</strong>"
+            f"<p>{html.escape(fuente.get('contribution',''))}</p>"
+            f"<p class='muted'>Coste: {html.escape(fuente.get('cost',''))} · "
+            f"{html.escape(fuente.get('limit',''))} · Fiabilidad: "
+            f"{html.escape(fuente.get('reliability',''))}</p>"
+            + (f"<p class='muted'>{html.escape(fuente['attribution'])}</p>"
+               if fuente.get("attribution") else "")
+            + "</article>")
+    out.append(_ver_mas(tarjetas, 3, "Ver más fuentes"))
+    partidos = []
+    for m in datos.get("matches") or []:
+        detalle = []
+        if m.get("venue"):
+            detalle.append(str(m["venue"]))
+        clima = m.get("weather") or {}
+        if clima:
+            detalle.append(
+                f"clima {_num(clima.get('temperature_c'))} °C · lluvia "
+                f"{_num(clima.get('precipitation_probability_pct'))}% · "
+                f"viento {_num(clima.get('wind_kmh'))} km/h")
+        if m.get("lineups_published"):
+            detalle.append("alineación publicada")
+        if m.get("injuries"):
+            detalle.append(f"{len(m['injuries'])} lesiones listadas")
+        if any((m.get("travel_fatigue") or {}).values()):
+            detalle.append("fatiga/viaje disponible")
+        partidos.append(
+            f"<article class='card'><strong>{html.escape(m.get('event',''))}</strong>"
+            f"<div class='muted'>{html.escape(m.get('competition',''))} · "
+            f"{_hora(m.get('start_utc'))} · "
+            f"{html.escape(' · '.join(detalle))}</div></article>")
+    if partidos:
+        out.append("<details class='grupo'><summary>Contexto por partido "
+                   f"<span class='muted'>({len(partidos)})</span></summary>"
+                   + _ver_mas(partidos, 4) + "</details>")
+    return "".join(out)
+
+
 def generar(destino=None):
     foto_datos = _load("pagina-foto.json")
     ahora = datetime.now(timezone.utc).astimezone(CANARY)
     senales_html, nba_html, partidos_html, consultorio_html = _secciones_foto(foto_datos)
+    fuentes_datos = _load("contexto-fuentes.json")
+    fuentes_html = _seccion_fuentes(fuentes_datos, ahora)
     mymatch_datos = _load("mymatch.json")
     mymatch_html = _seccion_mymatch(mymatch_datos, ahora)
     n_mymatch = len(mymatch_datos.get("candidates", []))
@@ -565,6 +624,7 @@ button:focus-visible,summary:focus-visible{{outline:3px solid var(--amber);outli
 {frescura_alertas}
 <p class="muted">Cerradas: {won} ganadas · {lost} perdidas. Toca un partido para verlas y qué pasó en cada una.</p>
 {grupos_html(hist_grupos, lambda a: _tarjeta_alerta(a, cerrada=True), visibles=2)}</section>
+<section id="fuentes"><h2>🧭 Fuentes gratuitas</h2>{fuentes_html}</section>
 <section id="rendimiento"><h2>📊 Rendimiento honesto</h2>
 {frescura_rend}
 <div class="kpis"><div class="kpi"><b>{won}-{lost}</b><span>ganadas-perdidas</span></div>
@@ -579,7 +639,7 @@ button:focus-visible,summary:focus-visible{{outline:3px solid var(--amber);outli
 <button data-t="mymatch">MyMatch</button>
 <button data-t="senales">Señales</button><button data-t="nba">NBA</button>
 <button data-t="partidos">Partidos</button><button data-t="consultorio">Consultorio</button>
-<button data-t="historial">Historial</button><button data-t="rendimiento">Rendimiento</button></nav>
+<button data-t="historial">Historial</button><button data-t="fuentes">Fuentes</button><button data-t="rendimiento">Rendimiento</button></nav>
 <div id="toast" role="status">Copiado ✅</div>
 <script>
 function irA(id){{

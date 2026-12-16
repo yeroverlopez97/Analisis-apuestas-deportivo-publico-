@@ -180,6 +180,40 @@ def health_report(base: Path, conn, monthly_limit: int = 250,
             warnings.append(
                 f"exportación de {name} con hora futura "
                 f"({abs(age_hours):.0f} h): revisar el reloj")
+    # Contexto gratuito en sombra: si falta o está viejo se avisa,
+    # pero nunca bloquea alertas (no forma parte de la precisión).
+    context_path = base / "data" / "contexto-fuentes.json"
+    if not context_path.exists():
+        warnings.append(
+            "sin foto de fuentes gratuitas: ejecutar "
+            "--fuentes-gratis o esperar al próximo escaneo")
+        checks["contexto_fuentes_edad_horas"] = None
+    else:
+        try:
+            context = _load(context_path)
+            generated = datetime.fromisoformat(
+                str(context.get("generated_at")).replace("Z", "+00:00"))
+            if generated.tzinfo is None:
+                generated = generated.replace(tzinfo=timezone.utc)
+            age = (now - generated).total_seconds() / 3600
+            checks["contexto_fuentes_edad_horas"] = round(age, 1)
+            cov = context.get("coverage") or {}
+            checks["contexto_partidos"] = (
+                (cov.get("football_matches") or 0)
+                + (cov.get("nba_matches") or 0))
+            if age > 18:
+                warnings.append(
+                    f"foto de fuentes gratuitas vieja ({age:.0f} h)")
+            names = {x.get("id") for x in context.get("sources") or []}
+            missing_sources = {"espn_summary", "open_meteo", "hoops_menu",
+                               "hoops_nightly", "openfootball",
+                               "openligadb"} - names
+            if missing_sources:
+                warnings.append(
+                    "foto de fuentes incompleta, faltan: "
+                    + ", ".join(sorted(missing_sources)))
+        except Exception as exc:
+            warnings.append(f"contexto de fuentes no comprobable: {exc}")
     # Cachés/coste fijo del próximo escaneo: una ruta mal escrita o
     # un catálogo incompatible pueden comerse el pacing sin mirar
     # partidos (fallo real 2026-12-16). Sin red.
@@ -292,6 +326,12 @@ def format_health_es(report: dict) -> str:
                else f"hace {c.get('feed_observacion_edad_horas')} h")
             + f" · pasadas sin cerrar: "
               f"{c.get('evaluaciones_pasadas_sin_cerrar')}")
+    if c.get("contexto_fuentes_edad_horas") is not None:
+        lines.append(
+            f"Fuentes gratuitas: foto hace "
+            f"{c.get('contexto_fuentes_edad_horas')} h · "
+            f"{c.get('contexto_partidos')} partidos con contexto "
+            "(sombra, no crea alertas)")
     if c.get("alertas_edad_horas") is not None or \
             c.get("rendimiento_edad_horas") is not None:
         lines.append(

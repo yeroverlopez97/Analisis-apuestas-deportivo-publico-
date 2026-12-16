@@ -1,6 +1,6 @@
 # Fuentes de información y datos — bot de análisis deportivo
 
-Investigación realizada el **13 de diciembre de 2026** para el bot de usuario:
+Investigación realizada el **13 de diciembre de 2026** para el bot del usuario:
 solo alertas, arranque a coste cero, cinco grandes ligas de fútbol
 (LaLiga, Premier League, Bundesliga, Serie A y Ligue 1) y NBA, prepartido
 y directo, casas Winamax ES (principal), DAZN Bet ES y YoSports ES, alertas
@@ -277,3 +277,111 @@ Estadísticas para proyectar (ya investigadas arriba): NBA Stats
 oficial (medias recientes, minutos, ritmo, defensa rival), informe
 oficial de lesiones y RotoWire (quintetos/minutos esperados). El
 modelo plantilla está en `bot/player_props.py`, sin validar.
+
+---
+
+## Actualización 2026-12-16: fuentes gratuitas integradas y candidatas
+
+Investigación a petición del usuario. Regla aplicada: coste cero, sin
+scraping contra términos, sin bajar la doble confirmación y Winamax ES
+como única cuota apostable. Lo integrado va **en sombra/contexto**
+(`bot/free_sources.py`, `python3 main.py --fuentes-gratis`, exportación
+`data/contexto-fuentes.json`, refresco blando al empezar escaneo/estudio
+y pestaña Fuentes en GitHub Pages). Ninguna fuente nueva crea alertas.
+
+### Integradas ya, sin cuenta ni clave
+
+| Fuente | Qué aporta en llano | Límite/licencia | Fiabilidad/uso |
+|---|---|---|---|
+| ESPN summary | Sede/ciudad; alineación/formación de fútbol cuando ESPN la publica cerca del inicio; tiros, tiros a puerta, córners, faltas y posesión tras el partido; medias de equipo y lesiones NBA antes; árbitros NBA cuando aparecen (verificado sobre todo tras el partido, no como designación previa fiable). | API pública no oficial, sin SLA; términos ESPN. | Media-alta para contexto; nunca única confirmación. |
+| Open-Meteo | Clima a la hora del partido de fútbol: temperatura, probabilidad/cantidad de lluvia, viento y rachas. | Gratis no comercial con límites publicados; datos CC BY 4.0 y atribución obligatoria. Si algún día se monetiza, plan de pago. | Alta como previsión; contexto, no señal. |
+| Hoops Menu Travel API | NBA: millas, back-to-backs, 3-en-4, 4-en-6, 5-en-7, husos, desventaja de descanso e índice de dificultad por equipo. | Sin clave; CC BY 4.0 con atribución. | Media-alta para fatiga/calendario. |
+| Hoops Nightly Open Data | NBA: defensa contra G/F/C temporada y últimos 5; minutos de rotación perdidos por bajas. | Sin clave; analítica derivada CC BY 4.0 con atribución; no licencia datos subyacentes ni es oficial. | Media; estimaciones en sombra. |
+| OpenFootball / football.json | Contraste de calendario/resultados de las cinco ligas. | Sin clave; CC0; comunitario y puede retrasarse. | Media; respaldo/contraste. |
+| OpenLigaDB | Contraste Bundesliga: tabla, goleadores, calendario/resultados. | Sin clave para leer; datos ODbL con atribución/share-alike; comunitario sin SLA. | Media; solo Bundesliga. |
+
+Verificación en vivo 2026-12-16: foto de 96 h con 24 partidos de
+fútbol y 24 NBA, clima en 23 de fútbol, fatiga/defensa NBA en 22,
+OpenFootball OK en las cinco ligas y OpenLigaDB OK. En ventana de 36 h
+esa noche no había fútbol y sí 16 NBA. Las alineaciones de fútbol aún
+no estaban publicadas a 2-3 días: ESPN las publica cerca del inicio,
+así que el valor real se medirá en escaneos próximos al partido.
+
+### Candidatas gratuitas que necesitan cuenta/clave del usuario
+
+No se creó ninguna cuenta. Si el usuario quiere, se crean una a una y la
+clave va por la vía segura, nunca por el chat. Orden recomendado:
+
+1. **PitchAPI** — la mayor mejora potencial de fútbol: xG/xGOT por
+   tiro, coordenadas, PPDA, ritmo/tempo, field tilt, alineaciones
+   previstas (~48 h) y confirmadas, árbitro y stats jugador/equipo.
+   Gratis: 15.000 peticiones/día, 600/min, temporada actual y anterior,
+   77 ligas, sin tarjeta según su página. Cautela: servicio nuevo, sin
+   SLA y declara que no es feed licenciado para apuestas/broadcast.
+   Uso: 2-4 semanas en sombra contra ESPN antes de que afecte a nada.
+2. **PulseScore** — referencia de cuotas: BASIC gratis 500/mes, lista
+   Winamax (ES), PS3838 (familia Pinnacle), Betfair y Polymarket.
+   Términos permiten bots/alertas y mostrar datos en producto propio;
+   prohibido revender el feed. Fiabilidad no probada: confirmación,
+   nunca única fuente. Presupuesto ejemplo: PS3838 en 6 competiciones
+   × 2 escaneos/día × 30 días = 360/500.
+3. **DunkAPI** — NBA: pace/ORtg/DRtg/Four Factors, quintetos
+   Expected/Confirmed, lesiones con timestamp, on/off, descanso/viaje
+   y árbitros históricos. Gratis: 500 créditos/mes sin tarjeta;
+   lesiones/quintetos 2, team stats/descanso 5, props/cuotas 10.
+   Permite guardar/modelar/mostrar derivados; no redistribuir feed
+   crudo. Box scores diarios, no sustituye frescura ESPN.
+4. **PinnFeed Free** — referencia sharp NBA/fútbol mercados principales:
+   1.000/día, 30 s de retraso, sin props en free. Tercero no afiliado a
+   Pinnacle; riesgo de continuidad.
+5. **The Odds API** — 500 créditos/mes sin tarjeta; Pinnacle/Betfair EU
+   como referencia y fotos de cierre/CLV. Crédito = mercados × regiones.
+   Sin Winamax ES; Pinnacle puede venir con retraso según su lista.
+6. **football-data.org** — respaldo calendario/resultados/clasificación
+   cinco ligas; 10 llamadas/min, resultados con retraso, atribución
+   obligatoria. Sin xG/bajas/alineaciones en free.
+7. **KickoffAPI / Highlightly** — afirman bajas/alineaciones/árbitro con
+   100/día. Cobertura por liga sin validar; solo probar en sombra y
+   tratar “sin bajas” como dato ausente si no cubre.
+8. **BALLDONTLIE** — free 5/min solo equipos/jugadores/partidos NBA;
+   útil para descanso, insuficiente para stats/lesiones/lineups.
+
+### Backtesting/modelo, no feed actual
+
+- **football-data.co.uk**: CSV históricos con tiros, córners, tarjetas,
+  árbitro y cuotas de cierre. Solo uso privado/personal o académico,
+  descarga manual o ligera máximo dos veces/semana; no comercial ni
+  productos de entrenamiento con bots/IA según su política. Sus cuotas
+  Pinnacle recientes se avisan poco fiables desde julio de 2025.
+- **Wyscout 2017/18**: eventos cinco ligas, CC BY 4.0 citando paper;
+  base legal para entrenar xG propio, pero antigua.
+- **StatsBomb Open Data**: xG/eventos excelentes en competiciones
+  seleccionadas; investigación/no comercial, atribución/logo, no
+  redistribuir; no es temporada actual completa.
+
+### Descartadas o solo manuales
+
+- **API-Football/API-Sports free**: 100/día y todos los endpoints, pero
+  el free no incluye la temporada actual (en 2026, temporadas
+  2022-2024 según su guía). No sirve para escaneo vivo a coste cero.
+- **Understat**: xG histórico valioso, pero sin API oficial ni licencia
+  abierta, robots restrictivo y caída reportada en noviembre de 2026.
+  No scraping.
+- **FBref**: perdió xG/avanzadas de Opta en enero de 2026.
+- **FotMob/Sofascore/WhoScored/Flashscore/Transfermarkt/
+  Basketball-Reference**: consulta manual; sin API gratuita con licencia
+  clara para automatizar.
+- **Polymarket/Kalshi directos desde España**: no apostar ni rodear
+  bloqueos; DGOJ abrió expediente y ordenó bloqueo cautelar en 2026.
+  Polymarket solo como referencia secundaria vía agregadores ya usados.
+- **SportsGameOdds**: props NBA free pero pide tarjeta al registrarse.
+- **Betfair Exchange ES delayed key**: referencia legal DGOJ, pero exige
+  cuenta verificada, sesión corta y login con certificado; integración
+  pesada y nunca colocar apuestas por API.
+
+### Siguiente paso recomendado
+
+Crear primero **PitchAPI** (fútbol xG/alineaciones) y **DunkAPI**
+(NBA ritmo/quintetos/lesiones) en sombra; después **PulseScore** o
+**The Odds API** como segunda referencia/CLV. Medir cobertura y
+frescura 2-4 semanas antes de que ninguna pueda crear o vetar alertas.

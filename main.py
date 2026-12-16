@@ -24,6 +24,7 @@ from bot.budget import (
 from bot.config import api_key_from_env, load_config
 from bot.espn_nba import EspnNbaClient, EspnNbaError, NbaWithEspnFallback
 from bot.estudio import format_estudio, save_estudio
+from bot.free_sources import export_free_context, format_free_context_es
 from bot.performance import close_all_evaluations, \
     export_panel_performance
 from bot.nba_official import NbaOfficialClient, NbaOfficialError
@@ -37,6 +38,7 @@ from bot.oddspapi_scan import (COMPETITIONS, EspnPropContext,
                               format_prop_coverage)
 from bot.panel_sync import export_panel_alerts
 from bot.precision import PrecisionConfig
+from bot.propline import PropLineTracker
 from bot.providers import TheOddsApiProvider, bookmaker_aliases, get_provider
 from bot.storage import (
     close_football_evaluations, connect, evaluation_calibration,
@@ -103,7 +105,28 @@ def _auto_close_nba(conn, config: dict) -> dict | None:
             print(f"  {detail['player']} · {detail['event']} · "
                   f"@{detail['odds']:.2f}: {detail['detail']}")
     _export_panel(conn)
+    _refresh_free_context(config)
     return report
+
+
+def _refresh_free_context(config: dict) -> None:
+    """Foto de contexto gratuito en sombra; fallo blando siempre.
+
+    ESPN summary + Open-Meteo + OpenFootball/OpenLigaDB. No crea
+    alertas ni toca cuotas: solo deja data/contexto-fuentes.json
+    para panel/GitHub Pages y auditoría.
+    """
+    cfg = config.get("data_sources", {}).get("free_context", {})
+    if not cfg.get("enabled", True):
+        return
+    try:
+        path, context = export_free_context(
+            BASE, hours=float(cfg.get("window_hours", 36)))
+        print(format_free_context_es(context))
+        print(f"Contexto gratuito exportado: {path}")
+    except Exception as exc:  # nunca tumba escaneo/estudio
+        print(f"Aviso: contexto gratuito no disponible: {exc}",
+              file=sys.stderr)
 
 def print_and_store(conn, alerts, notifier: TelegramNotifier | None = None) -> None:
     if not alerts:
@@ -167,8 +190,24 @@ def _make_scanner(config: dict, conn) -> tuple[OddsPapiScanner, dict]:
         devig_method=scan_cfg.get("devig_method", "shin"),
         football_model=_football_shadow_model(config),
         recent_fixture_ids=_recent_fixture_ids(conn),
+        propline_tracker=_propline_tracker(config),
     )
     return scanner, scan_cfg
+
+
+def _propline_tracker(config: dict):
+    """Rastreo gratuito PropLine (preselección; fallo blando).
+
+    Solo ordena dónde gastar OddsPapi confirmando Winamax ES; nunca
+    crea alertas. Si la config lo apaga, el escaneo sigue como antes.
+    """
+    cfg = config.get("data_sources", {}).get("propline", {})
+    if not cfg.get("enabled", True):
+        return None
+    return PropLineTracker(
+        cache_dir=BASE / cfg.get("cache_dir", "data/cache/propline"),
+        cache_ttl_minutes=cfg.get("cache_ttl_minutes", 30),
+        max_calls_per_day=cfg.get("max_calls_per_day", 20))
 
 
 def _recent_fixture_ids(conn) -> set[str]:
@@ -320,6 +359,13 @@ def main(argv: list[str] | None = None) -> int:
                         help="maximo de partidos a mirar por escaneo")
     parser.add_argument("--scan-max-requests", type=int, default=None,
                         help="máximo de peticiones OddsPapi por escaneo")
+    parser.add_argument("--fuentes-gratis", action="store_true",
+                        help="foto de contexto gratuito en sombra "
+                             "(ESPN summary, Open-Meteo, OpenFootball, "
+                             "OpenLigaDB; sin clave ni gasto OddsPapi; "
+                             "exporta data/contexto-fuentes.json)")
+    parser.add_argument("--fuentes-horas", type=float, default=36,
+                        help="ventana de --fuentes-gratis en horas")
     parser.add_argument("--mymatch", action="store_true",
                         help="combinadas MyMatch NBA mismo partido "
                              "(3-5 patas líneas bajas, ESPN gratis sin "
@@ -432,6 +478,11 @@ def main(argv: list[str] | None = None) -> int:
             if isinstance(books, list) else []
         print(f"Clave OK: {len(slugs)} casas en el catalogo; "
               f"winamax.es presente: {'winamax.es' in slugs}.")
+        return 0
+    if args.fuentes_gratis:
+        path, context = export_free_context(BASE, hours=args.fuentes_horas)
+        print(format_free_context_es(context))
+        print(f"Exportado: {path}")
         return 0
     if args.mymatch:
         sources = config.get("data_sources", {})

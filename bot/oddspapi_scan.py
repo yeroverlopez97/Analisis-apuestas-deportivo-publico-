@@ -74,6 +74,7 @@ from .core import (Alert, combine_references, devig, evaluate_market,
                    expected_value)
 from .hit_rate import hit_rate as compute_hit_rate
 from .oddspapi import OddsPapiBudgetExceeded, OddsPapiClient, OddsPapiError
+from .propline import format_tracking_notes
 from .precision import (
     Assessment, PrecisionConfig, classify_combinada, classify_game_pick,
     classify_prop_pick, game_confirmation_blockers, quality_sort_key,
@@ -629,6 +630,9 @@ class StudyResult:
     effective_max_requests: int = 0
     ev_threshold: float = 0.03
     combinadas: list[CombinadaDoble] = field(default_factory=list)
+    propline_tracked: int = 0
+    propline_candidates: list = field(default_factory=list)
+    propline_calls: int = 0
     combinada_min_odds: float = 1.50
     combinada_min_leg_probability: float = 0.65
 
@@ -694,6 +698,9 @@ class ScanResult:
     # Todo lo evaluado en el escaneo (incluye hándicap de fútbol y
     # props que no alertaron), para el registro completo.
     evaluations: list = field(default_factory=list)
+    propline_tracked: int = 0
+    propline_candidates: list = field(default_factory=list)
+    propline_calls: int = 0
 
 
 class OddsPapiScanner:
@@ -721,6 +728,7 @@ class OddsPapiScanner:
         devig_method: str = "shin",
         football_model=None,  # FootballShadowModel o compatible
         recent_fixture_ids: set[str] | None = None,
+        propline_tracker=None,  # PropLineTracker o compatible; None = sin rastreo
         now: datetime | None = None,
     ) -> None:
         self.client = client
@@ -747,6 +755,7 @@ class OddsPapiScanner:
         self.devig_method = devig_method
         self.football_model = football_model
         self.recent_fixture_ids = {str(x) for x in (recent_fixture_ids or set())}
+        self.propline_tracker = propline_tracker
         self.now = now or datetime.now(timezone.utc)
         self._catalog: dict | None = None
         self._requests = 0
@@ -881,6 +890,30 @@ class OddsPapiScanner:
             return {}
         return tournaments if all(c in tournaments for c in COMPETITIONS) else {}
 
+    def _propline_rank(self, fixtures, window_hours, result):
+        """Preselección PropLine (fallo blando): puntuaciones por fixture."""
+        if self.propline_tracker is None or not fixtures:
+            return {}
+        report = self.propline_tracker.rank_fixtures(
+            fixtures, now=self.now, window_hours=window_hours)
+        result.propline_tracked = report.tracked_total
+        result.propline_candidates = report.candidates
+        result.propline_calls = report.calls_used
+        result._propline_report = report
+        return report.fixture_scores
+
+    def _propline_notes(self, result, chosen):
+        report = getattr(result, "_propline_report", None)
+        if report is None:
+            return
+        labels = [
+            f"{f.get('participant1Name', '?')} vs "
+            f"{f.get('participant2Name', '?')} "
+            f"({COMPETITIONS[f['_competition_id']]['name']})"
+            for f in chosen]
+        names = {c: COMPETITIONS[c]["name"] for c in COMPETITIONS}
+        result.notes.extend(format_tracking_notes(report, labels, names))
+
     # -- escaneo -------------------------------------------------------------
     def scan(self, *, competition_ids: list[str] | None = None,
              window_hours: float = 48, max_fixtures: int = 4,
@@ -919,9 +952,11 @@ class OddsPapiScanner:
             # Reparto justo entre competiciones dentro del mismo
             # tope: inminente primero, luego rondas con rotación.
             odds_room = max(0, effective - self._requests)
+            scores = self._propline_rank(fixtures, window_hours, result)
             chosen = _balanced_fixtures(
                 fixtures, min(max_fixtures, odds_room), self.now,
-                recent_ids=self.recent_fixture_ids)
+                recent_ids=self.recent_fixture_ids, scores=scores)
+            self._propline_notes(result, chosen)
             result.fixtures_by_competition_selected = \
                 _count_by_competition(chosen)
             if fixtures:
@@ -1008,7 +1043,8 @@ class OddsPapiScanner:
             fixtures = self._fixtures(catalog, competition_ids, window_hours)
             result.fixtures_seen = len(fixtures)
             odds_room = max(0, effective - self._requests)
-            ordered = _round_robin_fixtures(fixtures)
+            scores = self._propline_rank(fixtures, window_hours, result)
+            ordered = _round_robin_fixtures(fixtures, scores=scores)
             # No repetir odds compradas hace poco si hay partidos
             # nuevos; última oportunidad sí puede repetirse.
             ordered.sort(key=lambda f: (
@@ -1016,6 +1052,7 @@ class OddsPapiScanner:
                 and (f["_start"] - self.now).total_seconds()
                 > SCAN_LAST_CHANCE_HOURS * 3600))
             chosen = ordered[:min(max_fixtures, odds_room)]
+            self._propline_notes(result, chosen)
             for fixture in chosen:
                 if not self._study_fixture(catalog, fixture, result):
                     break  # 429 o límite: parar
@@ -1706,7 +1743,8 @@ def _competition_rotation(now: datetime) -> dict[str, int]:
 
 def _balanced_fixtures(fixtures: list[dict], limit: int,
                        now: datetime,
-                       recent_ids: set[str] | None = None) -> list[dict]:
+                       recent_ids: set[str] | None = None,
+                       scores: dict | None = None) -> list[dict]:
     """Reparte el tope del escaneo entre las 6 competiciones.
 
     Regla (fase 2, mismo max_fixtures y mismo presupuesto):
@@ -1722,25 +1760,40 @@ def _balanced_fixtures(fixtures: list[dict], limit: int,
        dentro del mismo tramo decide el orden rotativo del tramo.
     3. Una competición ya servida por un inminente no repite en la
        primera ronda hasta que las demás hayan tenido turno.
+    4. Con puntuaciones PropLine (preselección gratuita), dentro de
+       cada competición manda el partido más prometedor y, a igual
+       urgencia, la competición con mejor candidato; inminentes y
+       reparto por rondas siguen mandando como salvaguardas.
     """
     if limit <= 0 or not fixtures:
         return []
     recent_ids = recent_ids or set()
+    scores = scores or {}
+
+    def score(fixture) -> float:
+        return float(scores.get(str(fixture.get("fixtureId")), 0.0))
+
+    def recent_penalty(fixture) -> bool:
+        return (str(fixture.get("fixtureId")) in recent_ids
+                and (fixture["_start"] - now).total_seconds()
+                > SCAN_LAST_CHANCE_HOURS * 3600)
+
     ordered = sorted(fixtures, key=lambda f: (
-        str(f.get("fixtureId")) in recent_ids
-        and (f["_start"] - now).total_seconds()
-        > SCAN_LAST_CHANCE_HOURS * 3600,
-        f["_start"]))
+        recent_penalty(f), f["_start"]))
     imminent = [f for f in ordered
                 if (f["_start"] - now).total_seconds()
                 <= SCAN_IMMINENT_HOURS * 3600]
     # Última oportunidad antes que equidad lejana: si empieza antes
-    # del siguiente escaneo, no esperar a rotar competiciones.
+    # del siguiente escaneo, no esperar a rotar competiciones. Con
+    # preselección PropLine, entre última oportunidad manda el más
+    # prometedor; sin puntuaciones, el orden por hora de siempre.
     last_chance = [f for f in ordered
                    if (f["_start"] - now).total_seconds()
-                   <= SCAN_LAST_CHANCE_HOURS * 3600]
-    selected = (imminent + [f for f in last_chance
-                            if f not in imminent])[:limit]
+                   <= SCAN_LAST_CHANCE_HOURS * 3600
+                   and f not in imminent]
+    if scores:
+        last_chance.sort(key=lambda f: (-score(f), f["_start"]))
+    selected = (imminent + last_chance)[:limit]
     if len(selected) >= limit:
         return selected
     selected_ids = {id(f) for f in selected}
@@ -1749,6 +1802,12 @@ def _balanced_fixtures(fixtures: list[dict], limit: int,
         if id(fixture) not in selected_ids:
             queues.setdefault(
                 fixture["_competition_id"], []).append(fixture)
+    # Dentro de cada competición: primero el más prometedor según
+    # PropLine (sin puntuaciones, el orden por hora de siempre),
+    # sin recomprar odds recientes si hay alternativa.
+    for queue in queues.values():
+        queue.sort(key=lambda f: (recent_penalty(f), -score(f),
+                                  f["_start"]))
     rotation = _competition_rotation(now)
 
     def urgency_bucket(fixture) -> int:
@@ -1768,6 +1827,7 @@ def _balanced_fixtures(fixtures: list[dict], limit: int,
             continue
         eligible.sort(key=lambda comp_id: (
             urgency_bucket(queues[comp_id][0]),
+            -score(queues[comp_id][0]),
             rotation.get(comp_id, len(rotation)),
             queues[comp_id][0]["_start"]))
         for comp_id in eligible:
@@ -1778,15 +1838,23 @@ def _balanced_fixtures(fixtures: list[dict], limit: int,
     return selected
 
 
-def _round_robin_fixtures(fixtures: list[dict]) -> list[dict]:
+def _round_robin_fixtures(fixtures: list[dict],
+                          scores: dict | None = None) -> list[dict]:
     """Reparte por competición: el más cercano de cada una, luego el 2.º...
 
     Para el estudio, así un domingo de fútbol no tapa la NBA de la
     noche ni una liga tapa a las demás con el tope de partidos.
     """
+    scores = scores or {}
     by_comp: dict[str, list[dict]] = {}
     for fixture in fixtures:  # ya vienen ordenados por hora
         by_comp.setdefault(fixture["_competition_id"], []).append(fixture)
+    # Preselección PropLine: dentro de cada competición, el partido
+    # más prometedor primero (sin puntuaciones, orden por hora).
+    for queue in by_comp.values():
+        queue.sort(key=lambda f: (
+            -float(scores.get(str(f.get("fixtureId")), 0.0)),
+            f["_start"]))
     # La NBA va primero en el reparto: con 5 huecos y 5 ligas de
     # fútbol, si mandara solo la hora la NBA de la noche quedaría
     # fuera del estudio casi siempre.
