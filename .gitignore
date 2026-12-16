@@ -5,3 +5,4 @@ data/*.sqlite
 data/cache/
 data/panel-alertas.json
 estudios/*.md
+data/panel-rendimiento.json

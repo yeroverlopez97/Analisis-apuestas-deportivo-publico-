@@ -223,6 +223,7 @@ class EspnFootballClient:
                 "season_year": _int((event.get("season") or {}).get("year")),
                 "start_utc": event.get("date"),
                 "state": status.get("state"),  # pre | in | post
+                "status_name": status.get("name"),
                 "status": status.get("shortDetail")
                 or status.get("description"),
                 "home": sides.get("home") or {

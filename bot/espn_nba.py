@@ -118,10 +118,22 @@ class EspnNbaClient:
             pass  # sin caché se sigue funcionando
         return payload
 
-    # -- marcador / calendario del día (sin caché: directo fresco) ----------
-    def todays_scoreboard(self) -> list[dict]:
-        """Partidos de hoy en el mismo formato resumen que la NBA oficial."""
-        payload = self._fetch_json(f"{SITE_BASE}/scoreboard")
+    # -- marcador / calendario ----------------------------------------------
+    def scoreboard(self, on_date: date | None = None) -> list[dict]:
+        """Partidos NBA de una fecha (hoy por defecto).
+
+        El marcador de hoy va sin caché (directo fresco); una fecha
+        pasada va con caché diaria, porque solo se usa para cerrar
+        evaluaciones ya jugadas. Cada partido trae `state`
+        (pre/in/post), `status_name` y nombre completo de equipo,
+        además del resumen histórico de `todays_scoreboard`.
+        """
+        url = f"{SITE_BASE}/scoreboard"
+        if on_date is None:
+            payload = self._fetch_json(url)
+        else:
+            payload = self._cached_json(
+                f"{url}?dates={on_date.strftime('%Y%m%d')}")
         events = payload.get("events")
         if not isinstance(events, list):
             raise EspnNbaError("Marcador ESPN sin lista de partidos (formato inesperado).")
@@ -145,6 +157,8 @@ class EspnNbaClient:
                     losses = int(losses) if losses is not None else None
                 sides[competitor.get("homeAway")] = {
                     "team": team.get("abbreviation") or team.get("displayName"),
+                    "team_name": team.get("displayName"),
+                    "team_id": team.get("id"),
                     "score": _num(competitor.get("score")),
                     "wins": wins,
                     "losses": losses,
@@ -156,6 +170,9 @@ class EspnNbaClient:
             state = status.get("state")  # pre | in | post
             games.append({
                 "game_id": event.get("id"),
+                "event_id": event.get("id"),
+                "state": state,
+                "status_name": status.get("name"),
                 "status": status.get("shortDetail") or status.get("description"),
                 "status_code": {"pre": 1, "in": 2, "post": 3}.get(state),
                 "start_utc": event.get("date"),
@@ -167,6 +184,10 @@ class EspnNbaClient:
                                               "wins": None, "losses": None},
             })
         return games
+
+    def todays_scoreboard(self) -> list[dict]:
+        """Partidos de hoy en el mismo formato resumen que la NBA oficial."""
+        return self.scoreboard()
 
     # -- clasificación (caché diaria) ----------------------------------------
     def standings(self) -> list[dict]:

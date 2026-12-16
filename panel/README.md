@@ -77,3 +77,62 @@ mismo enlace. Sin bankroll ni datos personales.
 Los cambios del panel se piden en Muse («mejora el panel…») y se verifican
 en móvil antes de darlos por hechos. Desde GitHub se puede trabajar el bot
 y este contrato; el fuente del panel no es editable desde aquí.
+
+## Contrato de rendimiento / precisión medible (2026-12-16)
+
+`data/panel-rendimiento.json` (generado, no se versiona) se exporta
+junto a `panel-alertas.json` tras escaneo, estudio y cierres, y a mano
+con `python3 main.py --export-panel-rendimiento`. El cierre total se
+lanza a mano con `python3 main.py --close-evaluations` y corre solo al
+empezar `--scan`/`--estudio`: cierra con ESPN gratuito props NBA
+(alertas y evaluaciones), partidos NBA (ganador/hándicap/total) y
+fútbol de las cinco ligas. Futuro, aplazado o sin casar queda pendiente
+con motivo en `coverage.pending_reasons`; cancelado e igualdad de
+línea entera son `void` (push).
+
+```json
+{
+  "generated_at": "2026-12-16T15:40:00+00:00",
+  "timezone": "Atlantic/Canary",
+  "method": {
+    "evaluation_dedupe": "una fila por fixture+mercado+selección, la primera registrada",
+    "roi_flat": "1 unidad hipotética por cerrada; push devuelve la unidad; no es bankroll",
+    "hit_rate": "ganadas/(ganadas+perdidas), push fuera",
+    "closing_criterion": "foto posterior misma selección/casa <=60 min antes del inicio; si no, CLV nulo",
+    "small_sample_n": 50
+  },
+  "coverage": {
+    "evaluations_raw_total": 648, "evaluations_raw_closed": 0,
+    "evaluations_raw_pending": 0, "evaluations_raw_clv_n": 0,
+    "evaluations_deduped_total": 0, "evaluations_deduped_closed": 0,
+    "evaluations_deduped_pending": 0, "evaluations_deduped_clv_n": 0,
+    "alerts_total": 9, "alerts_closed": 8, "alerts_pending": 1,
+    "alerts_clv_n": 0,
+    "pending_reasons": {"partido aún no jugado": 0}
+  },
+  "alerts": {
+    "overall": {"n": 8, "n_total": 9, "n_pending": 1, "won": 6,
+      "lost": 2, "push": 0, "hit_rate": 0.75, "roi_flat": 0.0,
+      "profit_units_flat": 0.0, "mean_odds": 0.0, "mean_ev": 0.0,
+      "mean_fair_probability": 0.0, "clv_mean": null, "clv_n": 0,
+      "small_sample": true, "small_sample_warning": "..."},
+    "by_sport": {}, "by_market": {}, "by_confidence": {},
+    "by_status": {}
+  },
+  "evaluations": {
+    "overall": {}, "by_sport": {}, "by_market": {},
+    "by_confidence": {}, "by_status": {}
+  }
+}
+```
+
+Cada segmento (`overall`, `by_sport`, `by_market`, `by_confidence`,
+`by_status`, igual en `alerts` y `evaluations`) trae `n` cerradas
+deduplicadas, `n_total`, `n_pending`, `won/lost/push`, `hit_rate`,
+`roi_flat`, `profit_units_flat`, `mean_odds`, `mean_ev`,
+`mean_fair_probability` (sobre ganadas+perdidas, comparable con
+`hit_rate`), `clv_mean`, `clv_n`, `small_sample` y
+`small_sample_warning` cuando `n < 50`. Sin bankroll ni datos
+personales. En `panel-alertas.json` cada alerta añade además
+`closing_odds`, `clv`, `closing_source`, `closing_snapshot_at` y
+`closing_minutes_to_start` (null si no hay foto válida de cierre).

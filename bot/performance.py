@@ -1,0 +1,444 @@
+"""Precisión medible: cierre total, CLV honesto y rendimiento.
+
+Fase 1 aprobada por el usuario (2026-12-16). La app solo puede decir
+si precisa si cierra también lo que NO alertó: cerrar solo alertas
+esconde el sesgo de selección. Este módulo:
+
+1. Cierra todas las evaluaciones pasadas cerrables con ESPN
+   gratuito (props NBA por gamelog, partidos NBA y fútbol por
+   marcador), en los mismos hooks donde ya corría el cierre NBA
+   al empezar --scan/--estudio. Idempotente; futuro, aplazado o
+   sin casar queda pendiente con `close_note`.
+2. CLV solo con foto tardía real: una reevaluación posterior de la
+   misma selección, en la misma casa, registrada como máximo
+   60 minutos antes del inicio. Si la última foto está más lejos,
+   NO es cuota de cierre y closing_odds/clv quedan NULL. Nunca se
+   inventa una cuota ni se gasta OddsPapi para buscarla.
+3. Exporta data/panel-rendimiento.json para el panel: cobertura y
+   agregados de alertas y evaluaciones por deporte, mercado,
+   confianza y estado, con aviso de muestra pequeña (n<50).
+
+Deduplicación de evaluaciones para agregados: una fila por
+fixture+mercado+selección, la PRIMERA registrada (la foto con la
+que el sistema vio la selección por primera vez). Reescanear la
+misma selección en otra ventana no infla n ni el ROI. La cobertura
+bruta (filas totales) se exporta aparte de la deduplicada.
+
+ROI plano hipotético: 1 unidad por selección cerrada, push/void
+devuelve la unidad (profit 0 y cuenta en el denominador). No es
+bankroll ni dinero real: ninguna alerta consta apostada sin
+confirmación del usuario.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+from collections import Counter, defaultdict
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from .core import closing_line_value
+from .nba_close import close_nba_game_evaluations, close_nba_player_alerts
+from .panel_sync import collect_panel_alerts
+from .storage import close_football_evaluations
+
+CANARY = ZoneInfo("Atlantic/Canary")
+# Criterio de cuota de cierre: foto posterior a la fila evaluada y
+# registrada <=60 min antes del inicio. Más lejos = foto tardía,
+# útil como contexto, pero no cierre ni CLV.
+CLOSING_MAX_MINUTES_TO_START = 60.0
+SMALL_SAMPLE_N = 50
+RESULTS = ("won", "lost", "void")
+
+
+def _parse_time(text) -> datetime | None:
+    if not text:
+        return None
+    try:
+        parsed = datetime.fromisoformat(str(text).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def _normalise_outcome(outcome: str, player: str | None) -> str:
+    if player and outcome.startswith(player + " · "):
+        return outcome[len(player) + 3:]
+    return outcome
+
+
+# -- CLV desde fotos ya guardadas -------------------------------------------
+
+def apply_closing_snapshots(conn: sqlite3.Connection) -> dict:
+    """Anota closing_odds/CLV desde reevaluaciones tardías guardadas.
+
+    Para cada evaluación y alerta real sin cuota de cierre, busca la
+    última foto posterior de la misma selección (fixture+mercado+
+    selección en evaluaciones; evento+mercado+selección en alertas,
+    misma casa) registrada entre 0 y 60 min antes del inicio. Sin
+    foto así, no toca nada. Idempotente: no sobrescribe cierres ya
+    anotados (manuales o de una pasada anterior).
+    """
+    stats = {"evaluations_updated": 0, "alerts_updated": 0,
+             "criterion_max_minutes_to_start":
+                 CLOSING_MAX_MINUTES_TO_START}
+    evaluations = [dict(r) for r in conn.execute(
+        "SELECT * FROM evaluations ORDER BY created_at, id")]
+    by_identity: dict[tuple, list[dict]] = defaultdict(list)
+    for row in evaluations:
+        by_identity[(row["fixture_id"], row["market"], row["outcome"],
+                     row["bookmaker"])].append(row)
+
+    def late_snapshot(candidates, *, after: datetime | None,
+                      start: datetime | None, exclude_id=None):
+        best = None
+        for cand in candidates:
+            if exclude_id is not None and cand["id"] == exclude_id:
+                continue
+            created = _parse_time(cand["created_at"])
+            cand_start = _parse_time(cand.get("start_time")) or start
+            if created is None or cand_start is None:
+                continue
+            if after is not None and created <= after:
+                continue
+            minutes = (cand_start - created).total_seconds() / 60.0
+            if minutes < 0 or minutes > CLOSING_MAX_MINUTES_TO_START:
+                continue
+            if best is None or created > _parse_time(best["created_at"]):
+                best = {**cand, "_minutes": minutes}
+        return best
+
+    for row in evaluations:
+        if row.get("closing_odds") is not None:
+            continue
+        identity = (row["fixture_id"], row["market"], row["outcome"],
+                    row["bookmaker"])
+        snap = late_snapshot(
+            by_identity[identity],
+            after=_parse_time(row["created_at"]),
+            start=_parse_time(row.get("start_time")),
+            exclude_id=row["id"])
+        if snap is None:
+            continue
+        clv = closing_line_value(row["candidate_odds"],
+                                 snap["candidate_odds"])
+        conn.execute(
+            "UPDATE evaluations SET closing_odds = ?, clv = ?, "
+            "closing_source = 'evaluations_snapshot', "
+            "closing_snapshot_at = ?, closing_minutes_to_start = ? "
+            "WHERE id = ? AND closing_odds IS NULL",
+            (snap["candidate_odds"], clv, snap["created_at"],
+             snap["_minutes"], row["id"]))
+        stats["evaluations_updated"] += 1
+
+    # Alertas: la foto vive en evaluations; se casa por evento,
+    # mercado y selección normalizada (sin el prefijo del jugador).
+    eval_by_event: dict[tuple, list[dict]] = defaultdict(list)
+    for row in evaluations:
+        key = (row["event"], row["market"],
+               _normalise_outcome(row["outcome"], row.get("player")),
+               row["bookmaker"])
+        eval_by_event[key].append(row)
+    for alert in conn.execute(
+            "SELECT * FROM alerts WHERE is_demo = 0 "
+            "AND closing_odds IS NULL"):
+        a = dict(alert)
+        key = (a["event"], a["market"], a["outcome"], a["bookmaker"])
+        snap = late_snapshot(
+            eval_by_event.get(key, []),
+            after=_parse_time(a["created_at"]),
+            start=_parse_time(a.get("start_time")))
+        if snap is None:
+            continue
+        clv = closing_line_value(a["candidate_odds"],
+                                 snap["candidate_odds"])
+        conn.execute(
+            "UPDATE alerts SET closing_odds = ?, clv = ?, "
+            "closing_source = 'evaluations_snapshot', "
+            "closing_snapshot_at = ?, closing_minutes_to_start = ? "
+            "WHERE id = ? AND closing_odds IS NULL",
+            (snap["candidate_odds"], clv, snap["created_at"],
+             snap["_minutes"], a["id"]))
+        stats["alerts_updated"] += 1
+    conn.commit()
+    return stats
+
+
+# -- cierre total ------------------------------------------------------------
+
+def _needed_dates(rows, *, days_before=1, days_after=0):
+    dates = set()
+    for row in rows:
+        start = _parse_time(row.get("start_time"))
+        if start is None:
+            continue
+        for delta in range(-days_before, days_after + 1):
+            dates.add((start + timedelta(days=delta)).date())
+    return sorted(dates)
+
+
+def close_all_evaluations(conn: sqlite3.Connection, *,
+                          prop_context=None, nba_client=None,
+                          football_client=None,
+                          now: datetime | None = None) -> dict:
+    """Cierra todo lo pasado cerrable con ESPN gratuito.
+
+    Cada fuente es opcional e independiente: si una falla, se anota
+    en `errors` y las demás siguen (el escaneo no depende del
+    cierre). Al final aplica CLV desde fotos guardadas. Devuelve
+    contadores por bloque para el informe del escaneo.
+    """
+    now = now or datetime.now(timezone.utc)
+    report: dict = {"errors": []}
+
+    if prop_context is not None:
+        try:
+            report["nba_props"] = close_nba_player_alerts(
+                conn, prop_context, now=now)
+        except Exception as exc:  # cierre nunca tumba el escaneo
+            report["errors"].append(f"props NBA: {exc}")
+
+    if nba_client is not None:
+        open_games = [dict(r) for r in conn.execute(
+            "SELECT start_time FROM evaluations WHERE result IS NULL "
+            "AND player IS NULL AND (sport = 'basketball' "
+            "OR competition = 'NBA') AND start_time IS NOT NULL "
+            "AND start_time <= ?", (now.isoformat(),))]
+        games, seen = [], set()
+        for day in _needed_dates(open_games):
+            try:
+                for game in nba_client.scoreboard(day):
+                    key = game.get("game_id") or (
+                        game.get("start_utc"),
+                        (game.get("home") or {}).get("team_name"),
+                        (game.get("away") or {}).get("team_name"))
+                    if key not in seen:
+                        seen.add(key)
+                        games.append(game)
+            except Exception as exc:
+                report["errors"].append(f"marcador NBA {day}: {exc}")
+        try:
+            report["nba_games"] = close_nba_game_evaluations(
+                conn, games, now=now)
+        except Exception as exc:
+            report["errors"].append(f"partidos NBA: {exc}")
+
+    if football_client is not None:
+        open_football = [dict(r) for r in conn.execute(
+            "SELECT competition_id, start_time FROM evaluations "
+            "WHERE result IS NULL AND sport = 'football' "
+            "AND start_time IS NOT NULL AND start_time <= ?",
+            (now.isoformat(),))]
+        matches, seen = [], set()
+        needed = {(r["competition_id"], day)
+                  for r in open_football
+                  for day in _needed_dates([r], days_before=1,
+                                           days_after=1)
+                  if r.get("competition_id")}
+        for competition_id, day in sorted(needed):
+            try:
+                for match in football_client.scoreboard(
+                        competition_id, day):
+                    key = match.get("event_id") or (
+                        competition_id, match.get("start_utc"),
+                        (match.get("home") or {}).get("team"),
+                        (match.get("away") or {}).get("team"))
+                    if key not in seen:
+                        seen.add(key)
+                        matches.append(match)
+            except Exception as exc:
+                report["errors"].append(
+                    f"marcador fútbol {competition_id} {day}: {exc}")
+        try:
+            report["football"] = close_football_evaluations(
+                conn, matches, now=now)
+        except Exception as exc:
+            report["errors"].append(f"fútbol: {exc}")
+
+    report["closing_snapshots"] = apply_closing_snapshots(conn)
+    return report
+
+
+# -- agregados ---------------------------------------------------------------
+
+def _mean(values):
+    values = [v for v in values if v is not None]
+    return sum(values) / len(values) if values else None
+
+
+def _aggregate(rows: list[dict]) -> dict:
+    """Métricas de un segmento ya deduplicado."""
+    closed = [r for r in rows if r.get("result") in RESULTS]
+    decided = [r for r in closed if r["result"] in ("won", "lost")]
+    won = sum(r["result"] == "won" for r in closed)
+    lost = sum(r["result"] == "lost" for r in closed)
+    push = sum(r["result"] == "void" for r in closed)
+    profit = sum((r["odds"] - 1.0) if r["result"] == "won"
+                 else (-1.0 if r["result"] == "lost" else 0.0)
+                 for r in closed)
+    clv_rows = [r for r in closed if r.get("clv") is not None]
+    n = len(closed)
+    return {
+        "n": n,
+        "n_total": len(rows),
+        "n_pending": len(rows) - n,
+        "won": won, "lost": lost, "push": push,
+        "hit_rate": (won / len(decided)) if decided else None,
+        "roi_flat": (profit / n) if n else None,
+        "profit_units_flat": profit if n else None,
+        "mean_odds": _mean([r.get("odds") for r in closed]),
+        "mean_ev": _mean([r.get("ev") for r in closed]),
+        "mean_fair_probability": _mean(
+            [r.get("fair_probability") for r in decided]),
+        "clv_mean": _mean([r.get("clv") for r in clv_rows]),
+        "clv_n": len(clv_rows),
+        "small_sample": n < SMALL_SAMPLE_N,
+        "small_sample_warning": (
+            f"muestra pequeña (n={n} < {SMALL_SAMPLE_N}): orienta, "
+            "no demuestra ventaja" if n < SMALL_SAMPLE_N else None),
+    }
+
+
+def _segments(rows: list[dict], key: str) -> dict:
+    grouped: dict[str, list[dict]] = defaultdict(list)
+    for row in rows:
+        grouped[str(row.get(key) or "sin dato")].append(row)
+    return {name: _aggregate(group)
+            for name, group in sorted(grouped.items())}
+
+
+def _alert_rows(conn: sqlite3.Connection) -> list[dict]:
+    """Alertas deduplicadas del panel, normalizadas para agregar."""
+    rows = []
+    for alert in collect_panel_alerts(conn):
+        rows.append({
+            "sport": ("basketball" if alert.get("competition") == "NBA"
+                      else "football"),
+            "market": alert.get("market"),
+            "confidence": alert.get("confidence"),
+            "status": alert.get("status") or "alerta",
+            "result": alert.get("result"),
+            "odds": alert.get("odds"),
+            "ev": alert.get("ev"),
+            "fair_probability": alert.get("fair_probability"),
+            "clv": alert.get("clv"),
+            "closing_odds": alert.get("closing_odds"),
+        })
+    return rows
+
+
+def _evaluation_rows(conn: sqlite3.Connection) -> tuple[list[dict], int]:
+    """Evaluaciones deduplicadas (primera foto por selección)."""
+    raw = [dict(r) for r in conn.execute(
+        "SELECT * FROM evaluations ORDER BY created_at, id")]
+    seen, rows = set(), []
+    for row in raw:
+        identity = (row["fixture_id"], row["market"], row["outcome"])
+        if identity in seen:
+            continue
+        seen.add(identity)
+        rows.append({
+            "sport": row.get("sport") or (
+                "basketball" if row.get("competition") == "NBA"
+                else "football"),
+            "market": row.get("market"),
+            "confidence": row.get("confidence"),
+            "status": row.get("status"),
+            "result": row.get("result"),
+            "odds": row.get("candidate_odds"),
+            "ev": row.get("ev"),
+            "fair_probability": row.get("fair_probability"),
+            "clv": row.get("clv"),
+            "closing_odds": row.get("closing_odds"),
+        })
+    return rows, len(raw)
+
+
+def _block(rows: list[dict]) -> dict:
+    return {
+        "overall": _aggregate(rows),
+        "by_sport": _segments(rows, "sport"),
+        "by_market": _segments(rows, "market"),
+        "by_confidence": _segments(rows, "confidence"),
+        "by_status": _segments(rows, "status"),
+    }
+
+
+def build_performance(conn: sqlite3.Connection, *,
+                      now: datetime | None = None) -> dict:
+    """Contrato panel-rendimiento.json (ver panel/README.md)."""
+    now = now or datetime.now(timezone.utc)
+    alerts = _alert_rows(conn)
+    evaluations, raw_total = _evaluation_rows(conn)
+    raw_closed = conn.execute(
+        "SELECT COUNT(*) FROM evaluations WHERE result IS NOT NULL"
+    ).fetchone()[0]
+    raw_clv = conn.execute(
+        "SELECT COUNT(*) FROM evaluations WHERE clv IS NOT NULL"
+    ).fetchone()[0]
+    pending_reasons = Counter()
+    for row in conn.execute(
+            "SELECT start_time, close_note FROM evaluations "
+            "WHERE result IS NULL"):
+        start = _parse_time(row["start_time"])
+        if start is not None and start > now:
+            pending_reasons["partido aún no jugado"] += 1
+        elif row["close_note"]:
+            pending_reasons[row["close_note"]] += 1
+        else:
+            pending_reasons["pasada sin cerrar todavía"] += 1
+    alert_closed = sum(r["result"] in RESULTS for r in alerts)
+    return {
+        "generated_at": now.astimezone(CANARY).isoformat(
+            timespec="seconds"),
+        "timezone": "Atlantic/Canary",
+        "method": {
+            "evaluation_dedupe": (
+                "una fila por fixture+mercado+selección, la primera "
+                "registrada; reescaneos en otra ventana no inflan n"),
+            "roi_flat": (
+                "1 unidad hipotética por selección cerrada; "
+                "push/void devuelve la unidad; no es bankroll"),
+            "hit_rate": "ganadas/(ganadas+perdidas), push fuera",
+            "closing_criterion": (
+                "cuota de cierre solo si hay reevaluación posterior "
+                "de la misma selección en la misma casa registrada "
+                f"<= {CLOSING_MAX_MINUTES_TO_START:.0f} min antes "
+                "del inicio; si no, CLV nulo, nunca inventado"),
+            "small_sample_n": SMALL_SAMPLE_N,
+        },
+        "coverage": {
+            "evaluations_raw_total": raw_total,
+            "evaluations_raw_closed": raw_closed,
+            "evaluations_raw_pending": raw_total - raw_closed,
+            "evaluations_raw_clv_n": raw_clv,
+            "evaluations_deduped_total": len(evaluations),
+            "evaluations_deduped_closed": sum(
+                r["result"] in RESULTS for r in evaluations),
+            "evaluations_deduped_pending": sum(
+                r["result"] not in RESULTS for r in evaluations),
+            "evaluations_deduped_clv_n": sum(
+                r.get("clv") is not None for r in evaluations),
+            "alerts_total": len(alerts),
+            "alerts_closed": alert_closed,
+            "alerts_pending": len(alerts) - alert_closed,
+            "alerts_clv_n": sum(
+                r.get("clv") is not None for r in alerts),
+            "pending_reasons": dict(pending_reasons),
+        },
+        "alerts": _block(alerts),
+        "evaluations": _block(evaluations),
+    }
+
+
+def export_panel_performance(conn: sqlite3.Connection,
+                             path: str | Path, *,
+                             now: datetime | None = None) -> Path:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(build_performance(conn, now=now),
+                   ensure_ascii=False, indent=2),
+        encoding="utf-8")
+    return path

@@ -54,6 +54,9 @@ HISTORICAL_ALERTS = [
         "result_detail": "Hizo 5 rebotes (gamelog ESPN, evento "
                          "401910098); la selección menos de 2,5 falló.",
         "score": None,
+        "closing_odds": None, "clv": None,
+        "closing_source": None, "closing_snapshot_at": None,
+        "closing_minutes_to_start": None,
     }
 ]
 
@@ -112,6 +115,12 @@ def collect_panel_alerts(conn: sqlite3.Connection) -> list[dict]:
             "result": r.get("result"),
             "result_detail": r.get("result_detail"),
             "score": r.get("final_score"),
+            "closing_odds": r.get("closing_odds"),
+            "clv": r.get("clv"),
+            "closing_source": r.get("closing_source"),
+            "closing_snapshot_at": r.get("closing_snapshot_at"),
+            "closing_minutes_to_start":
+                r.get("closing_minutes_to_start"),
         })
     # Tabla alerts (escaneo): manda sobre la evaluación equivalente
     # porque trae frecuencia y resultado cerrado.
@@ -147,6 +156,20 @@ def collect_panel_alerts(conn: sqlite3.Connection) -> list[dict]:
             "result_detail": (r.get("result_detail")
                               or previous.get("result_detail")),
             "score": r.get("score") or previous.get("score"),
+            "closing_odds": (r.get("closing_odds")
+                             if r.get("closing_odds") is not None
+                             else previous.get("closing_odds")),
+            "clv": (r.get("clv") if r.get("clv") is not None
+                    else previous.get("clv")),
+            "closing_source": (r.get("closing_source")
+                               or previous.get("closing_source")),
+            "closing_snapshot_at": (
+                r.get("closing_snapshot_at")
+                or previous.get("closing_snapshot_at")),
+            "closing_minutes_to_start": (
+                r.get("closing_minutes_to_start")
+                if r.get("closing_minutes_to_start") is not None
+                else previous.get("closing_minutes_to_start")),
         }
     alerts = sorted(by_key.values(),
                     key=lambda a: a["created_at"], reverse=True)

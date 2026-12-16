@@ -24,7 +24,8 @@ from bot.budget import (
 from bot.config import api_key_from_env, load_config
 from bot.espn_nba import EspnNbaClient, EspnNbaError, NbaWithEspnFallback
 from bot.estudio import format_estudio, save_estudio
-from bot.nba_close import close_nba_player_alerts
+from bot.performance import close_all_evaluations, \
+    export_panel_performance
 from bot.nba_official import NbaOfficialClient, NbaOfficialError
 from bot.hit_rate import STAT_ALIASES, hit_rate as compute_hit_rate
 from bot.oddspapi import OddsPapiBudget, OddsPapiClient, OddsPapiError
@@ -42,40 +43,61 @@ BASE = Path(__file__).resolve().parent
 
 
 def _export_panel(conn) -> None:
-    """Deja las alertas listas para el panel tras scan/estudio/cierre."""
+    """Deja alertas y rendimiento listos para el panel."""
     path = export_panel_alerts(conn, BASE / "data" / "panel-alertas.json")
     print(f"Alertas exportadas para el panel: {path}")
+    perf_path = export_panel_performance(
+        conn, BASE / "data" / "panel-rendimiento.json")
+    print(f"Rendimiento exportado para el panel: {perf_path}")
 
 
 def _auto_close_nba(conn, config: dict) -> dict | None:
-    """Cierra alertas NBA de jugador ya jugadas (gamelog ESPN).
+    """Cierre total ESPN al empezar --scan y --estudio.
 
-    Corre al empezar --scan y --estudio para que el escaneo de
-    mañana cierre la jornada de madrugada y el de noche la del día
-    anterior: ninguna alerta jugada debe quedarse pendiente en el
-    panel. Sin gasto OddsPapi y sin exigir cuota de cierre (CLV
-    nulo si no hay foto). Si ESPN falla, se avisa y se sigue: el
-    escaneo no depende del cierre.
+    Cierra props NBA (alertas y evaluaciones), partidos NBA y
+    fútbol ya jugados, aplica CLV solo con foto <=60 min antes del
+    inicio y exporta alertas+rendimiento. Sin gasto OddsPapi. Si
+    una fuente ESPN falla se avisa y se sigue: el escaneo no
+    depende del cierre.
     """
     sources = config.get("data_sources", {})
     espn = EspnNbaClient(
         cache_dir=BASE / sources.get("espn_nba", {}).get(
             "cache_dir", "data/cache/espn-nba"))
+    football_client = None
     try:
-        stats = close_nba_player_alerts(conn, EspnPropContext(espn))
+        from bot.espn_football import EspnFootballClient
+        football_client = EspnFootballClient(
+            cache_dir=BASE / sources.get("espn_football", {}).get(
+                "cache_dir", "data/cache/espn-football"))
+    except Exception as exc:
+        print(f"Aviso: cliente ESPN fútbol no disponible: {exc}",
+              file=sys.stderr)
+    try:
+        report = close_all_evaluations(
+            conn, prop_context=EspnPropContext(espn),
+            nba_client=espn, football_client=football_client)
     except Exception as exc:  # el cierre nunca debe tumbar el escaneo
-        print(f"Aviso: cierre automático NBA no disponible: {exc}",
+        print(f"Aviso: cierre automático no disponible: {exc}",
               file=sys.stderr)
         return None
-    if stats["closed"]:
-        print(f"Cierre automático NBA: {stats['closed']} alerta(s) "
-              f"cerrada(s) con resultado real "
-              f"({stats['pending']} pendientes revisadas).")
-        for detail in stats["details"]:
+    for error in report.get("errors", []):
+        print(f"Aviso: cierre automático: {error}", file=sys.stderr)
+    props = report.get("nba_props") or {}
+    games = report.get("nba_games") or {}
+    football = report.get("football") or {}
+    closed = (props.get("closed", 0) + games.get("closed", 0)
+              + football.get("closed", 0))
+    if closed:
+        print(f"Cierre automático ESPN: {closed} fila(s) cerrada(s) "
+              f"(props NBA {props.get('closed', 0)}, partidos NBA "
+              f"{games.get('closed', 0)}, fútbol "
+              f"{football.get('closed', 0)}).")
+        for detail in props.get("details", []):
             print(f"  {detail['player']} · {detail['event']} · "
                   f"@{detail['odds']:.2f}: {detail['detail']}")
-    return stats
-
+    _export_panel(conn)
+    return report
 
 def print_and_store(conn, alerts, notifier: TelegramNotifier | None = None) -> None:
     if not alerts:
@@ -229,6 +251,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--export-panel-alerts", action="store_true",
                         help="exporta alertas reales a data/panel-alertas.json "
                              "para el Panel de análisis deportivo")
+    parser.add_argument("--export-panel-rendimiento", action="store_true",
+                        help="exporta precisión/rendimiento a "
+                             "data/panel-rendimiento.json")
+    parser.add_argument("--close-evaluations", action="store_true",
+                        help="cierra todas las evaluaciones pasadas "
+                             "cerrables con ESPN gratuito (props y "
+                             "partidos NBA, fútbol), aplica CLV solo "
+                             "con foto <=60 min y exporta al panel")
     parser.add_argument("--close-alert", type=int, default=None, metavar="ID")
     parser.add_argument("--close-nba-alerts", action="store_true",
                         help="cierra alertas NBA de jugador ya jugadas "
@@ -536,14 +566,19 @@ def main(argv: list[str] | None = None) -> int:
                   f"{row['event']}{live} · {row['outcome']} @ {row['candidate_odds']:.2f} "
                   f"EV {row['ev']:+.1%}{clv}")
         return 0
-    if args.close_nba_alerts:
-        stats = _auto_close_nba(conn, config)
-        if stats is not None and not stats["closed"]:
-            print(f"Sin alertas NBA que cerrar "
-                  f"({stats['pending']} pendientes revisadas: "
-                  f"{stats['not_finished']} sin terminar, "
-                  f"{stats['unmatched']} sin partido casado en ESPN).")
-        _export_panel(conn)
+    if args.close_nba_alerts or args.close_evaluations:
+        report = _auto_close_nba(conn, config)
+        if report is not None:
+            props = report.get("nba_props") or {}
+            games = report.get("nba_games") or {}
+            football = report.get("football") or {}
+            closed = (props.get("closed", 0) + games.get("closed", 0)
+                      + football.get("closed", 0))
+            if not closed:
+                print("Sin evaluaciones pasadas que cerrar "
+                      f"(props NBA pendientes {props.get('pending', 0)}, "
+                      f"partidos NBA abiertos {games.get('open', 0)}, "
+                      f"fútbol abierto {football.get('open', 0)}).")
         return 0
     if args.close_alert is not None:
         if not args.closing_odds and not args.result:
@@ -557,7 +592,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Alerta #{args.close_alert} cerrada: {clv_text}")
         _export_panel(conn)
         return 0
-    if args.export_panel_alerts:
+    if args.export_panel_alerts or args.export_panel_rendimiento:
         _export_panel(conn)
         return 0
     if args.football_backtest or args.close_football_evaluations:
@@ -579,6 +614,7 @@ def main(argv: list[str] | None = None) -> int:
                         matches += client.season_matches(
                             competition_id, season)
                 stats = close_football_evaluations(conn, matches)
+                _export_panel(conn)
                 print(f"Evaluaciones de fútbol abiertas: "
                       f"{stats['open']}; cerradas con resultado: "
                       f"{stats['closed']}; sin partido casado: "

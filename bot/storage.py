@@ -114,6 +114,16 @@ _ALERT_MIGRATIONS = (
     # Cierre automático NBA (2026-12-15): hora de inicio y detalle
     # del resultado real (valor de la estadística vs línea).
     ("start_time", "TEXT"), ("result_detail", "TEXT"),
+    # Precisión medible (2026-12-16): procedencia de la cuota de
+    # cierre y motivo si una fila pasada sigue sin poder cerrarse.
+    ("closing_source", "TEXT"), ("closing_snapshot_at", "TEXT"),
+    ("closing_minutes_to_start", "REAL"), ("close_note", "TEXT"),
+)
+
+_EVALUATION_MIGRATIONS = (
+    ("final_score", "TEXT"), ("result_detail", "TEXT"),
+    ("closing_source", "TEXT"), ("closing_snapshot_at", "TEXT"),
+    ("closing_minutes_to_start", "REAL"), ("close_note", "TEXT"),
 )
 
 
@@ -130,12 +140,10 @@ def connect(db_path: str | Path) -> sqlite3.Connection:
             conn.execute(f"ALTER TABLE alerts ADD COLUMN {column} {kind}")
     eval_columns = {row[1] for row in
                     conn.execute("PRAGMA table_info(evaluations)")}
-    if "final_score" not in eval_columns:
-        conn.execute(
-            "ALTER TABLE evaluations ADD COLUMN final_score TEXT")
-    if "result_detail" not in eval_columns:
-        conn.execute(
-            "ALTER TABLE evaluations ADD COLUMN result_detail TEXT")
+    for column, kind in _EVALUATION_MIGRATIONS:
+        if column not in eval_columns:
+            conn.execute(
+                f"ALTER TABLE evaluations ADD COLUMN {column} {kind}")
     conn.commit()
     return conn
 
@@ -195,9 +203,12 @@ def update_closing(
            if closing_odds is not None else None)
     conn.execute(
         "UPDATE alerts SET closing_odds = COALESCE(?, closing_odds), "
-        "clv = COALESCE(?, clv), result = COALESCE(?, result) "
-        "WHERE id = ?",
-        (closing_odds, clv, result, alert_id),
+        "clv = COALESCE(?, clv), result = COALESCE(?, result), "
+        "closing_source = CASE WHEN ? IS NOT NULL THEN 'manual' "
+        "ELSE closing_source END, "
+        "close_note = CASE WHEN ? IS NOT NULL THEN NULL "
+        "ELSE close_note END WHERE id = ?",
+        (closing_odds, clv, result, closing_odds, result, alert_id),
     )
     conn.commit()
     return clv
@@ -453,20 +464,22 @@ def football_selection_result(market_family: str | None, market: str,
                               outcome: str, home_team: str,
                               away_team: str, home_goals: int,
                               away_goals: int) -> str | None:
-    """won/lost de una selección de fútbol dado el marcador final.
+    """won/lost/void de una selección de fútbol dado el marcador.
 
     None si no se sabe interpretar (mercado o texto inesperado):
     mejor dejarla abierta que cerrar mal y ensuciar la calibración.
-    Las líneas son ,5, así que no hay devolución (void) posible.
+    Una línea entera igualada (total u hándicap) es void/push.
     """
     family = market_family or ""
     text = outcome.strip()
     if family == "totals" or (text.startswith(("Más de", "Menos de"))
                               and "goles" in text):
-        found = re.search(r"(\d+)[,.](\d+)", text)
+        found = re.search(r"(\d+)(?:[,.](\d+))?", text)
         if not found:
             return None
-        line = float(f"{found.group(1)}.{found.group(2)}")
+        line = float(f"{found.group(1)}.{found.group(2) or 0}")
+        if home_goals + away_goals == line:
+            return "void"
         over = home_goals + away_goals > line
         if text.startswith("Más"):
             return "won" if over else "lost"
@@ -489,74 +502,159 @@ def football_selection_result(market_family: str | None, market: str,
             return "won" if away_goals > home_goals else "lost"
         return None
     if family == "spreads" or market == "Hándicap asiático":
-        found = re.search(r"([+-]?\d+)[,.](\d+)\s*$", text)
+        found = re.search(r"([+-]?\d+)(?:[,.](\d+))?\s*$", text)
         if not found:
             return None
-        line = float(f"{found.group(1)}.{found.group(2)}")
+        line = float(f"{found.group(1)}.{found.group(2) or 0}")
         team = text[:found.start()].strip()
         if _teams_match(team, home_team):
-            return "won" if home_goals + line > away_goals else "lost"
+            adjusted = home_goals + line
+            if adjusted == away_goals:
+                return "void"
+            return "won" if adjusted > away_goals else "lost"
         if _teams_match(team, away_team):
-            return "won" if away_goals + line > home_goals else "lost"
+            adjusted = away_goals + line
+            if adjusted == home_goals:
+                return "void"
+            return "won" if adjusted > home_goals else "lost"
         return None
     return None
 
 
+def _parse_iso(text):
+    if not text:
+        return None
+    try:
+        parsed = datetime.fromisoformat(str(text).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def _match_status_kind(match: dict) -> str:
+    text = " ".join(str(match.get(k) or "") for k in
+                    ("state", "status", "status_name")).lower()
+    if "postpon" in text or "aplaz" in text:
+        return "postponed"
+    if "cancel" in text:
+        return "cancelled"
+    if match.get("state") == "post":
+        return "finished"
+    return "not_finished"
+
+
 def close_football_evaluations(conn: sqlite3.Connection,
-                               matches: list[dict]) -> dict:
+                               matches: list[dict], *,
+                               now: datetime | None = None) -> dict:
     """Cierra evaluaciones de fútbol abiertas con marcador ESPN.
 
-    Casa por competición + equipos del evento «Local vs Visitante»
-    (los nombres OddsPapi/ESPN difieren: se comparan por tokens) y
-    fecha de inicio cercana si consta. Solo escribe `result` y
-    `final_score`: la cuota de cierre/CLV sigue necesitando la
-    última foto prepartido del registro (ventana <1h), no se
-    inventa aquí. Devuelve contadores para el informe.
+    Casa por competición + equipos (tokens, porque OddsPapi y ESPN
+    nombran distinto) y el inicio más cercano, como máximo a 36 h
+    del registrado: así un mismo cruce de otra jornada no cierra
+    la fila equivocada. Partido terminado -> won/lost/void según
+    marcador; cancelado -> void; aplazado o sin terminar -> sigue
+    pendiente con `close_note`. No toca cuota de cierre/CLV.
+    Idempotente: solo mira filas con result NULL.
     """
-    played = [m for m in matches
-              if m.get("state") == "post"
-              and m["home"].get("score") is not None
-              and m["away"].get("score") is not None]
+    now = now or datetime.now(timezone.utc)
     open_rows = conn.execute(
         "SELECT * FROM evaluations WHERE sport = 'football' "
         "AND result IS NULL").fetchall()
     stats = {"open": len(open_rows), "closed": 0, "unmatched": 0,
-             "unparsed": 0}
+             "unparsed": 0, "not_finished": 0, "postponed": 0,
+             "void": 0}
     for row in open_rows:
+        start = _parse_iso(row["start_time"])
+        if start is not None and start > now:
+            stats["not_finished"] += 1
+            continue
         parts = row["event"].split(" vs ")
         if len(parts) != 2:
             stats["unmatched"] += 1
+            conn.execute(
+                "UPDATE evaluations SET close_note = ? WHERE id = ?",
+                ("evento sin formato Local vs Visitante", row["id"]))
             continue
         recorded_home, recorded_away = parts
-        candidates = [
-            m for m in played
-            if m.get("competition_id") == row["competition_id"]
-            and _teams_match(recorded_home, m["home"]["team"] or "")
-            and _teams_match(recorded_away, m["away"]["team"] or "")]
-        if row["start_time"]:
-            day = row["start_time"][:10]
-            same_day = [m for m in candidates
-                        if (m.get("start_utc") or "")[:10] == day]
-            if same_day:
-                candidates = same_day
-        if len(candidates) != 1:
+        candidates = []
+        for match in matches:
+            if match.get("competition_id") != row["competition_id"]:
+                continue
+            if not (_teams_match(recorded_home,
+                                 match["home"].get("team") or "")
+                    and _teams_match(recorded_away,
+                                     match["away"].get("team") or "")):
+                continue
+            match_start = _parse_iso(match.get("start_utc"))
+            distance = (abs((match_start - start).total_seconds())
+                        if start and match_start else 0.0)
+            if start and match_start and distance > 36 * 3600:
+                continue
+            candidates.append((distance, match))
+        if not candidates:
             stats["unmatched"] += 1
+            conn.execute(
+                "UPDATE evaluations SET close_note = ? WHERE id = ?",
+                ("sin partido ESPN casado para cerrar", row["id"]))
             continue
-        match = candidates[0]
-        hg, ag = match["home"]["score"], match["away"]["score"]
+        candidates.sort(key=lambda item: item[0])
+        # Empate de distancia entre dos partidos distintos: ambiguo.
+        if len(candidates) > 1 and candidates[0][0] == candidates[1][0] \
+                and candidates[0][1].get("event_id") != \
+                candidates[1][1].get("event_id"):
+            stats["unmatched"] += 1
+            conn.execute(
+                "UPDATE evaluations SET close_note = ? WHERE id = ?",
+                ("varios partidos ESPN casan igual; cierre ambiguo",
+                 row["id"]))
+            continue
+        match = candidates[0][1]
+        kind = _match_status_kind(match)
+        if kind == "postponed":
+            stats["postponed"] += 1
+            conn.execute(
+                "UPDATE evaluations SET close_note = ? WHERE id = ?",
+                ("partido aplazado según ESPN; pendiente de nueva fecha",
+                 row["id"]))
+            continue
+        if kind == "cancelled":
+            conn.execute(
+                "UPDATE evaluations SET result = 'void', "
+                "result_detail = ?, close_note = NULL WHERE id = ?",
+                ("Partido cancelado según ESPN; selección nula.",
+                 row["id"]))
+            stats["closed"] += 1
+            stats["void"] += 1
+            continue
+        hg = match["home"].get("score")
+        ag = match["away"].get("score")
+        if kind != "finished" or hg is None or ag is None:
+            stats["not_finished"] += 1
+            conn.execute(
+                "UPDATE evaluations SET close_note = ? WHERE id = ?",
+                ("partido aún no terminado según ESPN", row["id"]))
+            continue
         result = football_selection_result(
             row["market_family"], row["market"], row["outcome"],
             match["home"]["team"], match["away"]["team"], hg, ag)
         if result is None:
             stats["unparsed"] += 1
+            conn.execute(
+                "UPDATE evaluations SET close_note = ? WHERE id = ?",
+                ("mercado/selección de fútbol no interpretable",
+                 row["id"]))
             continue
         conn.execute(
-            "UPDATE evaluations SET result = ?, final_score = ? "
-            "WHERE id = ?", (result, f"{hg}-{ag}", row["id"]))
+            "UPDATE evaluations SET result = ?, final_score = ?, "
+            "result_detail = ?, close_note = NULL WHERE id = ?",
+            (result, f"{hg}-{ag}",
+             f"Marcador final ESPN {match['home']['team']} {hg}-"
+             f"{ag} {match['away']['team']}.", row["id"]))
         stats["closed"] += 1
+        if result == "void":
+            stats["void"] += 1
     conn.commit()
     return stats
-
 
 def evaluation_calibration(conn: sqlite3.Connection) -> list[dict]:
     """Calibración de lo cerrado: probabilidad justa vs acierto.

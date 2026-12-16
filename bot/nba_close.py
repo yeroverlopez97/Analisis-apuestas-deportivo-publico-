@@ -1,4 +1,4 @@
-"""Cierre automático de alertas NBA de jugador con el gamelog ESPN.
+"""Cierre automático NBA con ESPN: props y mercados de partido.
 
 Caso que lo motivó (2026-12-15): Mikel Brown menos de 2,5 rebotes
 @1,74 ganó (hizo 2 rebotes), pero la alerta seguía pendiente/
@@ -8,8 +8,11 @@ cosas distintas: el resultado se sabe del gamelog ESPN (sin clave,
 sin gasto OddsPapi); la cuota de cierre solo se anota si hay foto
 prepartido, y si no, closing_odds/clv quedan NULL. Nunca se inventa.
 
-Qué cierra: alertas reales de jugador NBA (tabla `alerts` y
-evaluaciones con status 'alerta') cuyo partido ya terminó. El
+Qué cierra: alertas reales de jugador NBA y TODAS las evaluaciones
+de prop NBA (alerta, cerca o sin valor) cuyo partido ya terminó, más
+las evaluaciones de partido (ganador, hándicap y total) con el
+marcador ESPN. Sin cerrar también lo no alertado no hay calibración
+honesta. El
 partido se casa en el gamelog del jugador por hora de inicio (la
 fecha del gamelog ESPN es el inicio UTC) y, si consta, por rival.
 Solo se cierra si el inicio fue hace >= 3,5 h (un partido NBA dura
@@ -151,7 +154,7 @@ def _score(game: dict) -> str | None:
 
 
 def _pending_alerts(conn: sqlite3.Connection) -> list[dict]:
-    """Alertas de jugador NBA sin resultado, de alerts y evaluations."""
+    """Props NBA sin resultado: alertas y todas las evaluaciones."""
     pending: list[dict] = []
     for row in conn.execute(
             "SELECT * FROM alerts WHERE is_demo = 0 AND result IS NULL "
@@ -163,11 +166,11 @@ def _pending_alerts(conn: sqlite3.Connection) -> list[dict]:
             "market": r["market"], "market_family": None,
             "player": r["player"], "line": r["line"], "side": r["side"],
             "odds": r["candidate_odds"], "created_at": r["created_at"],
-            "start_time": r.get("start_time"),
+            "start_time": r.get("start_time"), "status": "alerta",
         })
     for row in conn.execute(
-            "SELECT * FROM evaluations WHERE status = 'alerta' "
-            "AND result IS NULL AND player IS NOT NULL "
+            "SELECT * FROM evaluations WHERE result IS NULL "
+            "AND player IS NOT NULL "
             "AND line IS NOT NULL AND side IS NOT NULL "
             "AND (sport = 'basketball' OR competition = 'NBA')"):
         r = dict(row)
@@ -177,6 +180,7 @@ def _pending_alerts(conn: sqlite3.Connection) -> list[dict]:
             "player": r["player"], "line": r["line"], "side": r["side"],
             "odds": r["candidate_odds"], "created_at": r["created_at"],
             "start_time": r.get("start_time"),
+            "status": r.get("status"),
         })
     # Las alertas antiguas no guardaban start_time: se rescata de la
     # evaluación equivalente (mismo evento, jugador y línea).
@@ -201,13 +205,17 @@ def close_nba_player_alerts(conn: sqlite3.Connection, prop_context,
     now = now or datetime.now(timezone.utc)
     pending = _pending_alerts(conn)
     stats = {"pending": len(pending), "closed": 0, "unmatched": 0,
-             "not_finished": 0, "details": []}
+             "not_finished": 0, "void": 0, "closed_alerts": 0,
+             "details": []}
     gamelogs: dict[str, list[dict] | None] = {}
     for item in pending:
         stat = stat_for(item["market"], item["market_family"])
         start = _parse_time(item["start_time"])
         if stat is None:
             stats["unmatched"] += 1
+            conn.execute(
+                f"UPDATE {item['table']} SET close_note = ? WHERE id = ?",
+                ("estadística de prop no interpretable", item["id"]))
             continue
         if start is not None and \
                 start > now - timedelta(hours=MIN_HOURS_AFTER_START):
@@ -230,6 +238,14 @@ def close_nba_player_alerts(conn: sqlite3.Connection, prop_context,
         value = game.get(stat) if game else None
         if game is None or value is None:
             stats["unmatched"] += 1
+            # Sin fila en el gamelog no se distingue no jugó de
+            # publicación tardía o nombre no casado: queda pendiente
+            # con motivo, nunca void inventado.
+            conn.execute(
+                f"UPDATE {item['table']} SET close_note = ? WHERE id = ?",
+                ("sin partido del jugador en el gamelog ESPN "
+                 "(no jugó, aún no publicado o nombre no casado)",
+                 item["id"]))
             continue
         result = prop_result(float(value), float(item["line"]),
                              item["side"])
@@ -239,20 +255,188 @@ def close_nba_player_alerts(conn: sqlite3.Connection, prop_context,
         if item["table"] == "alerts":
             conn.execute(
                 "UPDATE alerts SET result = ?, result_detail = ?, "
-                "score = COALESCE(?, score) WHERE id = ?",
+                "score = COALESCE(?, score), close_note = NULL "
+                "WHERE id = ?",
                 (result, detail, score, item["id"]))
         else:
             conn.execute(
                 "UPDATE evaluations SET result = ?, result_detail = ?, "
-                "final_score = COALESCE(?, final_score) WHERE id = ?",
+                "final_score = COALESCE(?, final_score), "
+                "close_note = NULL WHERE id = ?",
                 (result, detail, score, item["id"]))
         stats["closed"] += 1
-        stats["details"].append({
-            "table": item["table"], "id": item["id"],
-            "player": player, "event": item["event"],
-            "odds": item["odds"], "result": result,
-            "value": float(value), "line": float(item["line"]),
-            "side": item["side"], "score": score, "detail": detail,
-        })
+        if result == "void":
+            stats["void"] += 1
+        if item["table"] == "alerts" or item.get("status") == "alerta":
+            stats["closed_alerts"] += 1
+            stats["details"].append({
+                "table": item["table"], "id": item["id"],
+                "player": player, "event": item["event"],
+                "odds": item["odds"], "result": result,
+                "value": float(value), "line": float(item["line"]),
+                "side": item["side"], "score": score, "detail": detail,
+            })
+    conn.commit()
+    return stats
+
+
+def _team_matches(recorded: str, espn_team: dict) -> bool:
+    names = [espn_team.get("team_name"), espn_team.get("team")]
+    recorded_tokens = _tokens(recorded)
+    for name in names:
+        tokens = _tokens(name or "")
+        if tokens and (tokens <= recorded_tokens
+                       or recorded_tokens <= tokens):
+            return True
+    return False
+
+
+def nba_game_selection_result(market_family: str | None, market: str,
+                              outcome: str, home: dict, away: dict
+                              ) -> str | None:
+    """won/lost/void de ganador/hándicap/total NBA con marcador final.
+
+    Línea entera igualada en hándicap o total = void/push. None si
+    la selección no se sabe interpretar: queda pendiente con motivo.
+    """
+    home_score, away_score = home.get("score"), away.get("score")
+    if home_score is None or away_score is None:
+        return None
+    family = market_family or ""
+    text = (outcome or "").strip()
+    if family == "totals" or market == "Total de puntos":
+        found = re.search(r"(\d+)(?:[,.](\d+))?", text)
+        if not found:
+            return None
+        line = float(f"{found.group(1)}.{found.group(2) or 0}")
+        total = float(home_score) + float(away_score)
+        if total == line:
+            return "void"
+        if text.startswith("Más"):
+            return "won" if total > line else "lost"
+        if text.startswith("Menos"):
+            return "lost" if total > line else "won"
+        return None
+    if family == "spreads" or market == "Hándicap de puntos":
+        found = re.search(r"([+-]?\d+)(?:[,.](\d+))?\s*$", text)
+        if not found:
+            return None
+        line = float(f"{found.group(1)}.{found.group(2) or 0}")
+        team = text[:found.start()].strip()
+        if _team_matches(team, home):
+            adjusted = float(home_score) + line
+            if adjusted == float(away_score):
+                return "void"
+            return "won" if adjusted > float(away_score) else "lost"
+        if _team_matches(team, away):
+            adjusted = float(away_score) + line
+            if adjusted == float(home_score):
+                return "void"
+            return "won" if adjusted > float(home_score) else "lost"
+        return None
+    if family == "moneyline" or market == "Ganador":
+        if _team_matches(text, home):
+            return "won" if home_score > away_score else "lost"
+        if _team_matches(text, away):
+            return "won" if away_score > home_score else "lost"
+        return None
+    return None
+
+
+def close_nba_game_evaluations(conn: sqlite3.Connection,
+                               games: list[dict], *,
+                               now: datetime | None = None) -> dict:
+    """Cierra evaluaciones NBA de partido con el marcador ESPN.
+
+    Casa por equipos e inicio más cercano (máx. 36 h). Terminado ->
+    won/lost/void; cancelado -> void; aplazado/sin terminar ->
+    pendiente con `close_note`. Idempotente.
+    """
+    now = now or datetime.now(timezone.utc)
+    rows = conn.execute(
+        "SELECT * FROM evaluations WHERE result IS NULL "
+        "AND player IS NULL AND (sport = 'basketball' "
+        "OR competition = 'NBA')").fetchall()
+    stats = {"open": len(rows), "closed": 0, "unmatched": 0,
+             "unparsed": 0, "not_finished": 0, "postponed": 0,
+             "void": 0}
+    for row in rows:
+        start = _parse_time(row["start_time"])
+        if start is not None and start > now:
+            stats["not_finished"] += 1
+            continue
+        parts = row["event"].split(" vs ")
+        if len(parts) != 2:
+            stats["unmatched"] += 1
+            conn.execute(
+                "UPDATE evaluations SET close_note = ? WHERE id = ?",
+                ("evento sin formato Local vs Visitante", row["id"]))
+            continue
+        candidates = []
+        for game in games:
+            if not (_team_matches(parts[0], game.get("home") or {})
+                    and _team_matches(parts[1], game.get("away") or {})):
+                continue
+            game_start = _parse_time(game.get("start_utc"))
+            distance = (abs((game_start - start).total_seconds())
+                        if start and game_start else 0.0)
+            if start and game_start and distance > 36 * 3600:
+                continue
+            candidates.append((distance, game))
+        if not candidates:
+            stats["unmatched"] += 1
+            conn.execute(
+                "UPDATE evaluations SET close_note = ? WHERE id = ?",
+                ("sin partido ESPN casado para cerrar", row["id"]))
+            continue
+        candidates.sort(key=lambda item: item[0])
+        game = candidates[0][1]
+        status_text = " ".join(
+            str(game.get(k) or "")
+            for k in ("state", "status", "status_name")).lower()
+        if "postpon" in status_text or "aplaz" in status_text:
+            stats["postponed"] += 1
+            conn.execute(
+                "UPDATE evaluations SET close_note = ? WHERE id = ?",
+                ("partido aplazado según ESPN; pendiente de nueva fecha",
+                 row["id"]))
+            continue
+        if "cancel" in status_text:
+            conn.execute(
+                "UPDATE evaluations SET result = 'void', "
+                "result_detail = ?, close_note = NULL WHERE id = ?",
+                ("Partido cancelado según ESPN; selección nula.",
+                 row["id"]))
+            stats["closed"] += 1
+            stats["void"] += 1
+            continue
+        home, away = game.get("home") or {}, game.get("away") or {}
+        if game.get("state") != "post" or home.get("score") is None \
+                or away.get("score") is None:
+            stats["not_finished"] += 1
+            conn.execute(
+                "UPDATE evaluations SET close_note = ? WHERE id = ?",
+                ("partido aún no terminado según ESPN", row["id"]))
+            continue
+        result = nba_game_selection_result(
+            row["market_family"], row["market"], row["outcome"],
+            home, away)
+        if result is None:
+            stats["unparsed"] += 1
+            conn.execute(
+                "UPDATE evaluations SET close_note = ? WHERE id = ?",
+                ("mercado/selección NBA no interpretable", row["id"]))
+            continue
+        score = f"{_fmt_value(home['score'])}-{_fmt_value(away['score'])}"
+        conn.execute(
+            "UPDATE evaluations SET result = ?, final_score = ?, "
+            "result_detail = ?, close_note = NULL WHERE id = ?",
+            (result, score,
+             f"Marcador final ESPN {home.get('team_name') or home.get('team')} "
+             f"{score} {away.get('team_name') or away.get('team')}.",
+             row["id"]))
+        stats["closed"] += 1
+        if result == "void":
+            stats["void"] += 1
     conn.commit()
     return stats

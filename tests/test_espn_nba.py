@@ -97,9 +97,19 @@ class TestEspnNba(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             games = self.client({"/scoreboard": (200, SCOREBOARD)}, tmp).todays_scoreboard()
         self.assertEqual(games[0]["home"],
-                         {"team": "BOS", "score": 78, "wins": 20, "losses": 5})
+                         {"team": "BOS", "team_name": None,
+                          "team_id": None, "score": 78, "wins": 20,
+                          "losses": 5})
         self.assertEqual(games[0]["away"]["team"], "NYK")
         self.assertEqual(games[0]["status_code"], 2)
+        self.assertEqual(games[0]["state"], "in")
+
+    def test_scoreboard_by_date_uses_dates_param(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            client = self.client({"/scoreboard": (200, SCOREBOARD)}, tmp)
+            games = client.scoreboard(date(2026, 12, 12))
+            self.assertIn("dates=20261212", client.transport.calls[0])
+        self.assertEqual(games[0]["game_id"], "401")
 
     def test_standings_and_injuries_with_daily_cache(self):
         with tempfile.TemporaryDirectory() as tmp:

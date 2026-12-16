@@ -1,4 +1,4 @@
-# Análisis deportivo de el usuario — bot de alertas + panel
+# Análisis deportivo del usuario — bot de alertas + panel
 
 ## Qué hay en este repositorio y cómo trabajar desde GitHub
 
@@ -20,7 +20,7 @@ Este repo privado (`usuario/analisis-apuestas-deportivas`) guarda el
   fuente no se puede exportar; en `panel/README.md` está qué hace, el
   contrato de datos bot → panel y cómo pedir cambios. La versión
   compartida para un amigo es una foto estática que se republica con el
-  toque de el usuario tras cada escaneo.
+  toque del usuario tras cada escaneo.
 - **No se sincroniza**: `data/alerts.sqlite`, `data/panel-alertas.json`,
   cachés, estudios generados ni claves. Son datos vivos de Muse.
 
@@ -654,3 +654,28 @@ fue hace ≥3,5 h; si el jugador no jugó o ESPN aún no publica el
 partido, la alerta queda pendiente y se reintenta en el siguiente
 escaneo. El cierre manual también acepta ya solo resultado:
 `python3 main.py --close-alert ID --result won` (sin cuota).
+
+## Precisión medible: cierre total y rendimiento (2026-12-16)
+
+Fase 1 aprobada por el usuario. Al empezar `--scan` y `--estudio` (y a
+mano con `python3 main.py --close-evaluations`) el bot cierra con ESPN
+gratuito todas las evaluaciones pasadas cerrables, no solo las alertas:
+props NBA por gamelog, partidos NBA (ganador/hándicap/total) y fútbol
+de las cinco ligas por marcador. Idempotente; futuro, aplazado o sin
+casar queda pendiente con motivo (`close_note`); cancelado e igualdad
+de línea entera son `void`. Sin gasto OddsPapi y sin tocar umbrales,
+stakes ni reglas de precisión.
+
+CLV honesto: solo se anota cuota de cierre si existe una reevaluación
+posterior de la misma selección en la misma casa registrada ≤60 min
+antes del inicio (`closing_source=evaluations_snapshot`, con hora y
+minutos al inicio). Una foto más lejana no se llama cierre y
+`closing_odds`/`clv` quedan NULL.
+
+Tras cada cierre/escaneo/estudio se exportan `data/panel-alertas.json`
+y `data/panel-rendimiento.json` (contrato en `panel/README.md`):
+cobertura bruta y deduplicada —una fila por fixture+mercado+selección,
+la primera registrada— y agregados de alertas y evaluaciones por
+deporte, mercado, confianza y estado con acierto, ROI plano hipotético
+(sin bankroll), cuota/EV medios, probabilidad justa media frente a
+acierto real, CLV medio con su n y aviso de muestra pequeña (n<50).
