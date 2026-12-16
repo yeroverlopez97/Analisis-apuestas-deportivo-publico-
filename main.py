@@ -27,6 +27,7 @@ from bot.estudio import format_estudio, save_estudio
 from bot.performance import close_all_evaluations, \
     export_panel_performance
 from bot.nba_official import NbaOfficialClient, NbaOfficialError
+from bot.health import format_health_es, health_report
 from bot.hit_rate import STAT_ALIASES, hit_rate as compute_hit_rate
 from bot.oddspapi import OddsPapiBudget, OddsPapiClient, OddsPapiError
 from bot.oddspapi_scan import (COMPETITIONS, EspnPropContext,
@@ -250,6 +251,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", default=None)
     parser.add_argument("--db", default=None, help="ruta SQLite (por defecto config.json)")
     parser.add_argument("--budget-check", action="store_true")
+    parser.add_argument("--health", action="store_true",
+                        help="salud sin red ni gasto OddsPapi")
     parser.add_argument("--list-alerts", action="store_true")
     parser.add_argument("--export-panel-alerts", action="store_true",
                         help="exporta alertas reales a data/panel-alertas.json "
@@ -566,6 +569,12 @@ def main(argv: list[str] | None = None) -> int:
         for chat in chats:
             print(f"chat_id={chat['chat_id']}  {chat['name']}")
         return 0
+    if args.health:
+        limit = config.get("data_sources", {}).get("oddspapi", {}).get(
+            "monthly_request_limit", 250)
+        report = health_report(BASE, conn, monthly_limit=limit)
+        print(format_health_es(report))
+        return 0 if report["ok"] else 2
     if args.budget_check:
         budget_check(config)
         return 0

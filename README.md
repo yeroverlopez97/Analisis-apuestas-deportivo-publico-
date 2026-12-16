@@ -57,6 +57,7 @@ cd ~/workspace/bot-analisis-deportivo
 python3 main.py --demo          # datos FICTICIOS etiquetados [DEMO]
 python3 -m unittest discover -s tests -v
 python3 main.py --budget-check  # coste en créditos del directo
+python3 main.py --health        # salud sin red ni gasto: exportaciones, duplicados, caducadas, presupuesto
 python3 main.py --list-alerts   # alertas registradas en SQLite
 ```
 
@@ -748,3 +749,8 @@ partidos mirados. **Límite honesto**: si Winamax no trae esas
 líneas activas seguirán a cero en cobertura y evaluación; no se
 inventan líneas ni cuotas, y nunca se usan props de otra casa como
 si fueran de Winamax.
+
+
+## Departamentos
+
+Estructura de empresa por agentes (matemáticas, datos, calidad/erratas y UX, económico, riesgo, producto y operaciones): ver `docs/departamentos.md`.
