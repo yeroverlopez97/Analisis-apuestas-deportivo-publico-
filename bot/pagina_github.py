@@ -1,8 +1,12 @@
 """Genera docs/index.html: página estática QUILLO LAB para GitHub Pages.
 
-Foto de datos (alertas, picks del último estudio, historial y rendimiento)
-sin bankroll, sin secretos y sin datos personales. Se regenera tras cada
-escaneo/estudio y se sube al repo público; GitHub Pages la sirve tal cual.
+Espejo completo del panel en foto de datos: Inicio, Picks agrupados,
+Señales de hoy/madrugada, NBA jugadores, Partidos, Consultorio/Preguntar
+(foto; preguntar en vivo sigue en Muse), Historial y Rendimiento.
+Sin bankroll, sin secretos y sin datos personales. Alertas/picks salen de
+data/panel-*.json y estudios/; Señales/NBA/Partidos/Consultorio salen de
+data/pagina-foto.json, que se refresca desde las acciones del panel tras
+cada escaneo. Se sube al repo público; GitHub Pages la sirve tal cual.
 
 Uso:
     python3 -m bot.pagina_github [directorio_salida]
@@ -77,7 +81,73 @@ def _tarjeta_alerta(a, cerrada=False):
 <p class="muted">{html.escape(a.get('reason',''))}</p>{detalle}</article>"""
 
 
+def _num(v):
+    return str(v).replace(".", ",") if v is not None else "—"
+
+
+def _secciones_foto(foto):
+    """HTML de Señales, NBA, Partidos y Consultorio desde pagina-foto.json."""
+    if not foto:
+        vacio = "<p class='muted'>Foto pendiente de refrescar desde el panel.</p>"
+        return vacio, vacio, vacio, vacio
+    sen = [f"<p class='muted'>{html.escape(foto.get('signals_note',''))}</p>"]
+    sen.append("<details open><summary>Jugadores en racha extrema "
+               f"<span class='muted'>({len(foto.get('player_signals',[]))})</span></summary>")
+    for s in foto.get("player_signals", []):
+        ult = " · ".join(str(v) for v in s.get("last", []))
+        sen.append(f"<article class='card'><div class='row'><strong>{html.escape(s['player'])}</strong>"
+                   f"<span class='odds'>{s['hits']}/{s['sample']} · {_num(s['pct'])}%</span></div>"
+                   f"<div>{html.escape(s['direction'])} {_num(s['line'])} {html.escape(s['stat'])} · {html.escape(s['team'])}</div>"
+                   f"<div class='muted'>Próximo: {html.escape(s.get('next',''))} (Canarias)</div>"
+                   f"<div class='muted'>Últimos 10: {ult}</div></article>")
+    sen.append("</details><details><summary>Tendencias de equipo "
+               f"<span class='muted'>({len(foto.get('team_signals',[]))})</span></summary>")
+    for s in foto.get("team_signals", []):
+        sen.append(f"<article class='card'><div class='row'><strong>{html.escape(s['team'])}</strong>"
+                   f"<span class='odds'>{s['hits']}/{s['sample']} · {_num(s['pct'])}%</span></div>"
+                   f"<div>{html.escape(s['metric'])}</div><div class='muted'>{html.escape(s.get('detail',''))}</div>"
+                   f"<div class='muted'>Próximo: {html.escape(s.get('next',''))} (Canarias)</div></article>")
+    sen.append("</details><details><summary>Lesiones NBA que pesan "
+               f"<span class='muted'>({len(foto.get('injuries',[]))})</span></summary>")
+    for s in foto.get("injuries", []):
+        sen.append(f"<article class='card'><div class='row'><strong>{html.escape(s['team'])}</strong>"
+                   f"<span class='odds'>{s['out']} fuera · {s['doubt']} en duda</span></div>"
+                   f"<div class='muted'>Faltan ≈{_num(s.get('missing_points'))} puntos y ≈{_num(s.get('missing_minutes'))} minutos por partido</div>"
+                   f"<div class='muted'>{html.escape(s.get('players',''))}</div>"
+                   f"<div class='muted'>Próximo: {html.escape(s.get('next',''))} (Canarias)</div></article>")
+    sen.append("</details>")
+
+    nba = ["<p class='muted'>Medias de temporada ESPN, ordenadas por puntos. "
+           "La ficha completa con 1 vs 1 y frecuencias 5/10/20 está en el panel de Muse.</p>"]
+    for i, p in enumerate(foto.get("players", [])):
+        pra = round(p["points"] + p["rebounds"] + p["assists"], 1)
+        nba.append(f"<article class='card'><div class='row'><strong>{i+1}. {html.escape(p['name'])}</strong>"
+                   f"<span class='odds'>{_num(p['points'])} pts</span></div>"
+                   f"<div class='muted'>{html.escape(p['team'])} · {_num(p['rebounds'])} reb · {_num(p['assists'])} ast · "
+                   f"{_num(p['threes'])} triples · PRA {_num(pra)} · {_num(p['minutes'])} min</div></article>")
+
+    par = [f"<p class='muted'>{html.escape(foto.get('games_note',''))}</p>"]
+    for g in foto.get("games", []):
+        par.append(f"<article class='card'><div class='row'><strong>{html.escape(g['match'])}</strong>"
+                   f"<span class='odds'>{html.escape(g['starts'])}</span></div>"
+                   f"<div class='muted'>{html.escape(g['league'])} · hora canaria</div></article>")
+
+    con = [f"<p class='muted'>{html.escape(foto.get('consult_note',''))}</p>",
+           "<details open><summary>Consultorio estadístico</summary>"]
+    for c in foto.get("consult", []):
+        con.append(f"<article class='card'><strong>{html.escape(c['q'])}</strong>"
+                   f"<p class='muted'>{html.escape(c['a'])}</p></article>")
+    con.append("</details><details open><summary>Preguntar</summary>")
+    for c in foto.get("questions", []):
+        con.append(f"<article class='card'><strong>{html.escape(c['q'])}</strong>"
+                   f"<p class='muted'>{html.escape(c['a'])}</p></article>")
+    con.append("</details>")
+    return "".join(sen), "".join(nba), "".join(par), "".join(con)
+
+
 def generar(destino=None):
+    foto_datos = _load("pagina-foto.json")
+    senales_html, nba_html, partidos_html, consultorio_html = _secciones_foto(foto_datos)
     alertas = _load("panel-alertas.json").get("alerts", [])
     rendimiento = _load("panel-rendimiento.json")
     vigentes = [a for a in alertas if a.get("vigencia") == "vigente"]
@@ -130,8 +200,8 @@ section{{display:none}}section.activa{{display:block}}h2{{font-size:19px;margin:
 details{{margin:10px 0}}summary{{font-weight:700;padding:10px 4px;cursor:pointer;position:sticky;top:0;background:var(--bg)}}
 .kpis{{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}}.kpi{{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;text-align:center}}
 .kpi b{{font-size:22px;display:block}}.kpi span{{color:var(--muted);font-size:13px}}
-nav{{position:fixed;bottom:0;left:0;right:0;background:#10150f;border-top:1px solid var(--line);display:flex}}
-nav button{{flex:1;background:none;border:0;color:var(--muted);padding:14px 4px;font-size:15px;cursor:pointer}}
+nav{{position:fixed;bottom:0;left:0;right:0;background:#10150f;border-top:1px solid var(--line);display:flex;overflow-x:auto}}
+nav button{{flex:1 0 auto;background:none;border:0;color:var(--muted);padding:14px 10px;font-size:14px;cursor:pointer;white-space:nowrap}}
 nav button.activo{{color:var(--lime);font-weight:700}}
 </style></head><body>
 <header><h1>QUILLO <span>LAB</span></h1>
@@ -143,10 +213,15 @@ nav button.activo{{color:var(--lime);font-weight:700}}
 <div class="kpis"><div class="kpi"><b>{won}-{lost}</b><span>alertas cerradas</span></div>
 <div class="kpi"><b>{roi_txt}</b><span>ROI plano hipotético</span></div>
 <div class="kpi"><b>{len(vigentes)}</b><span>alertas vigentes</span></div></div>
-<p class="muted">Muestra pequeña: orienta, no demuestra ventaja. Sin bankroll ni datos personales en esta página.</p></section>
+<p class="muted">Muestra pequeña: orienta, no demuestra ventaja. Sin bankroll ni datos personales en esta página.</p>
+<p class="muted">En esta foto también van: Picks agrupados por partido, Señales de hoy/madrugada, NBA jugadores, Partidos, Consultorio/Preguntar, Historial y Rendimiento. Toca las pestañas de abajo.</p></section>
 <section id="picks"><h2>Picks del último estudio</h2><p class="muted">{html.escape(titulo_estudio)}</p>
 {grupos_html(grupos, pick_html)}
 <p class="muted">«Cerca» es observación para estudiar, no recomendación. ALERTA solo con doble confirmación.</p></section>
+<section id="senales"><h2>Señales</h2>{senales_html}</section>
+<section id="nba"><h2>NBA · Jugadores</h2>{nba_html}</section>
+<section id="partidos"><h2>Partidos</h2>{partidos_html}</section>
+<section id="consultorio"><h2>Consultorio y Preguntar</h2>{consultorio_html}</section>
 <section id="historial"><h2>Historial de alertas</h2>
 {grupos_html(hist_grupos, lambda a: _tarjeta_alerta(a, cerrada=True))}</section>
 <section id="rendimiento"><h2>Rendimiento honesto</h2>
@@ -158,6 +233,8 @@ nav button.activo{{color:var(--lime);font-weight:700}}
 </main>
 <nav>
 <button class="activo" data-t="inicio">Inicio</button><button data-t="picks">Picks</button>
+<button data-t="senales">Señales</button><button data-t="nba">NBA</button>
+<button data-t="partidos">Partidos</button><button data-t="consultorio">Consultorio</button>
 <button data-t="historial">Historial</button><button data-t="rendimiento">Rendimiento</button></nav>
 <script>
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{{
