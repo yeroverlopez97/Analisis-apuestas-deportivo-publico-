@@ -344,5 +344,19 @@
   "football_model": {
     "note": "Modelo de goles Poisson/Dixon-Coles como segunda confirmación (veto suave) solo en totales y ambos marcan, tras backtest walk-forward 2026-12-13 (ajuste 2025-26, validación 2026-27). Nunca crea alertas: baja a observación si contradice la cuota con margen. ESPN sin clave, caché diaria, sin gasto OddsPapi.",
     "enabled": true
+  },
+  "mymatch": {
+    "enabled": true,
+    "min_freq20": 0.85,
+    "min_freq10": 0.8,
+    "min_freq5": 0.6,
+    "min_sample": 18,
+    "min_minutes_season": 20,
+    "min_minutes_recent10": 18,
+    "max_players_per_team": 8,
+    "min_legs": 3,
+    "max_legs": 5,
+    "target_odds": 1.5,
+    "note": "Combinadas MyMatch mismo partido NBA (bot/mymatch.py, --mymatch): 3-5 patas líneas bajas de logro puntos/rebotes/asistencias/triples/PRA, frecuencia >=85% en últimos 20 y >=80% en 10, ESPN gratuito sin gasto OddsPapi, ventana hoy 00:00 a mañana 07:00 Canarias. Probabilidad suavizada y conjunta con descuento por correlación; cuota MyMatch Winamax no viene en el feed y no se inventa: solo si Winamax ofrece >= cuota mínima justa y >1,50. Exporta data/mymatch.json (foto que caduca al empezar cada partido). Solo análisis, no coloca ni registra apuestas."
   }
 }

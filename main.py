@@ -29,6 +29,8 @@ from bot.performance import close_all_evaluations, \
 from bot.nba_official import NbaOfficialClient, NbaOfficialError
 from bot.health import format_health_es, health_report
 from bot.hit_rate import STAT_ALIASES, hit_rate as compute_hit_rate
+from bot.mymatch import (MyMatchConfig, export_mymatch, format_mymatch_es,
+                         generate as generate_mymatch)
 from bot.oddspapi import OddsPapiBudget, OddsPapiClient, OddsPapiError
 from bot.oddspapi_scan import (COMPETITIONS, EspnPropContext,
                               OddsPapiScanner,
@@ -318,6 +320,13 @@ def main(argv: list[str] | None = None) -> int:
                         help="maximo de partidos a mirar por escaneo")
     parser.add_argument("--scan-max-requests", type=int, default=None,
                         help="máximo de peticiones OddsPapi por escaneo")
+    parser.add_argument("--mymatch", action="store_true",
+                        help="combinadas MyMatch NBA mismo partido "
+                             "(3-5 patas líneas bajas, ESPN gratis sin "
+                             "gasto OddsPapi; exporta data/mymatch.json)")
+    parser.add_argument("--mymatch-output", default=None,
+                        help="ruta de salida de --mymatch "
+                             "(defecto data/mymatch.json)")
     parser.add_argument("--player-hit-rate", metavar="JUGADOR", default=None,
                         help="frecuencia de un jugador NBA frente a una linea")
     parser.add_argument("--athlete-id", default=None,
@@ -423,6 +432,23 @@ def main(argv: list[str] | None = None) -> int:
             if isinstance(books, list) else []
         print(f"Clave OK: {len(slugs)} casas en el catalogo; "
               f"winamax.es presente: {'winamax.es' in slugs}.")
+        return 0
+    if args.mymatch:
+        sources = config.get("data_sources", {})
+        espn = EspnNbaClient(
+            cache_dir=BASE / sources.get("espn_nba", {}).get(
+                "cache_dir", "data/cache/espn-nba"))
+        try:
+            payload = generate_mymatch(
+                espn, cfg=MyMatchConfig.from_dict(config.get("mymatch")))
+        except EspnNbaError as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
+        path = export_mymatch(
+            payload, args.mymatch_output or BASE / "data" / "mymatch.json")
+        print(format_mymatch_es(payload))
+        print(f"\nExportado: {path} (sin gasto OddsPapi; cuota MyMatch "
+              "Winamax a comprobar en Winamax, no viene en el feed)")
         return 0
     if args.player_hit_rate or args.athlete_id:
         if args.line is None:

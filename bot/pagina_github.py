@@ -1,7 +1,8 @@
 """Genera docs/index.html: página estática QUILLO LAB para GitHub Pages.
 
 Espejo completo del panel en foto de datos: Inicio, Picks agrupados,
-Señales de hoy/madrugada, NBA jugadores, Partidos, Consultorio/Preguntar
+MyMatch (combinadas mismo partido NBA, data/mymatch.json), Señales de
+hoy/madrugada, NBA jugadores, Partidos, Consultorio/Preguntar
 (foto; preguntar en vivo sigue en Muse), Historial y Rendimiento.
 Sin bankroll, sin secretos y sin datos personales. Alertas/picks salen de
 data/panel-*.json y estudios/; Señales/NBA/Partidos/Consultorio salen de
@@ -85,6 +86,69 @@ def _num(v):
     return str(v).replace(".", ",") if v is not None else "—"
 
 
+def _pct(v):
+    return f"{v * 100:.1f}%".replace(".", ",") if isinstance(v, (int, float)) else "—"
+
+
+def _seccion_mymatch(datos):
+    """Combinadas MyMatch desde data/mymatch.json (foto, caducidad viva)."""
+    if not datos:
+        return ("<p class='muted'>Foto MyMatch pendiente: generar con "
+                "<code>python3 main.py --mymatch</code> (ESPN, sin gasto "
+                "OddsPapi).</p>")
+    out = [f"<p class='muted'>Foto: {_hora(datos.get('generated_at'))} · "
+           f"{datos.get('games_considered', 0)} partidos en ventana "
+           "hoy/madrugada · ESPN sin gasto OddsPapi.</p>",
+           f"<p class='muted'>{html.escape(datos.get('method_note', ''))}</p>",
+           f"<p class='muted'>{html.escape(datos.get('risk_note', ''))}</p>"]
+    for cand in datos.get("candidates", []):
+        patas = []
+        for leg in cand.get("legs", []):
+            f = lambda w: f"{leg[w]['hits']}/{leg[w]['sample']}"
+            ult = "-".join(str(v) for v in leg.get("last_values", []))
+            patas.append(
+                f"<article class='card'><div class='row'><strong>"
+                f"{html.escape(leg['player'])} ({html.escape(leg['team'])})"
+                f"</strong><span class='odds'>{_pct(leg.get('prob'))}</span></div>"
+                f"<div>{html.escape(leg.get('label_es', ''))} · más de "
+                f"{_num(leg.get('line'))}</div>"
+                f"<div class='muted'>Frecuencia 5/10/20: {f('freq5')} · "
+                f"{f('freq10')} · {f('freq20')} · "
+                f"{_num((leg.get('minutes') or {}).get('last10'))} min últ.10 · "
+                f"{html.escape(str(leg.get('injury_status', '')))}</div>"
+                f"<div class='muted'>Últimos 10: {ult}</div></article>")
+        avisos = "".join(f"<p class='muted'>Aviso: {html.escape(w)}</p>"
+                         for w in cand.get("warnings", []))
+        rango = cand.get("joint_range") or [None, None]
+        out.append(
+            f"<details><summary>{html.escape(cand.get('event', ''))} · "
+            f"{_hora(cand.get('start_time'))} · {len(cand.get('legs', []))} patas · "
+            f"conjunta {_pct(cand.get('joint_probability'))} · cuota mínima "
+            f"{_num(cand.get('min_fair_odds'))}</summary>"
+            f"<article data-start=\"{html.escape(cand.get('start_time', ''))}\" "
+            f"data-vigente=\"1\" class='card alert'>"
+            f"<div class='badge'>Candidata a comprobar en Winamax · objetivo "
+            f"cuota &gt;1,50 y &gt;= cuota mínima justa "
+            f"{_num(cand.get('min_fair_odds'))} (la cuota MyMatch no viene "
+            f"en el feed, no se inventa)</div>"
+            f"<p class='muted'>Conjunta conservadora "
+            f"{_pct(cand.get('joint_probability'))} · rango "
+            f"{_pct(rango[0])}-{_pct(rango[1])} · producto de referencia "
+            f"{_pct(cand.get('joint_product_reference'))} · pata débil: "
+            f"{html.escape((cand.get('weakest_leg') or {}).get('player', ''))} "
+            f"{html.escape((cand.get('weakest_leg') or {}).get('label_es', ''))} "
+            f"({_pct((cand.get('weakest_leg') or {}).get('prob'))})</p>"
+            + "".join(patas) + avisos + "</article></details>")
+    for game in datos.get("games_without_candidate", []):
+        out.append(f"<p class='muted'>Sin candidata: "
+                   f"{html.escape(game.get('event', ''))} — "
+                   f"{html.escape(game.get('reason', ''))}</p>")
+    if not datos.get("candidates"):
+        out.append("<p class='muted'>Ningún partido dio patas al nivel "
+                   "exigido; no se fuerza ninguna combinada.</p>")
+    return "".join(out)
+
+
 def _secciones_foto(foto):
     """HTML de Señales, NBA, Partidos y Consultorio desde pagina-foto.json."""
     if not foto:
@@ -148,6 +212,7 @@ def _secciones_foto(foto):
 def generar(destino=None):
     foto_datos = _load("pagina-foto.json")
     senales_html, nba_html, partidos_html, consultorio_html = _secciones_foto(foto_datos)
+    mymatch_html = _seccion_mymatch(_load("mymatch.json"))
     alertas = _load("panel-alertas.json").get("alerts", [])
     rendimiento = _load("panel-rendimiento.json")
     vigentes = [a for a in alertas if a.get("vigencia") == "vigente"]
@@ -216,10 +281,11 @@ nav button.activo{{color:var(--lime);font-weight:700}}
 <div class="kpi"><b>{roi_txt}</b><span>ROI plano hipotético</span></div>
 <div class="kpi"><b>{len(vigentes)}</b><span>alertas vigentes</span></div></div>
 <p class="muted">Muestra pequeña: orienta, no demuestra ventaja. Sin bankroll ni datos personales en esta página.</p>
-<p class="muted">En esta foto también van: Picks agrupados por partido, Señales de hoy/madrugada, NBA jugadores, Partidos, Consultorio/Preguntar, Historial y Rendimiento. Toca las pestañas de abajo.</p></section>
+<p class="muted">En esta foto también van: Picks agrupados por partido, MyMatch, Señales de hoy/madrugada, NBA jugadores, Partidos, Consultorio/Preguntar, Historial y Rendimiento. Toca las pestañas de abajo.</p></section>
 <section id="picks"><h2>Picks del último estudio</h2><p class="muted">{html.escape(titulo_estudio)}</p>
 {grupos_html(grupos, pick_html, abrir=True)}
 <p class="muted">«Cerca» es observación para estudiar, no recomendación. ALERTA solo con doble confirmación.</p></section>
+<section id="mymatch"><h2>MyMatch · combinadas mismo partido NBA</h2>{mymatch_html}</section>
 <section id="senales"><h2>Señales</h2>{senales_html}</section>
 <section id="nba"><h2>NBA · Jugadores</h2>{nba_html}</section>
 <section id="partidos"><h2>Partidos</h2>{partidos_html}</section>
@@ -235,6 +301,7 @@ nav button.activo{{color:var(--lime);font-weight:700}}
 </main>
 <nav>
 <button class="activo" data-t="inicio">Inicio</button><button data-t="picks">Picks</button>
+<button data-t="mymatch">MyMatch</button>
 <button data-t="senales">Señales</button><button data-t="nba">NBA</button>
 <button data-t="partidos">Partidos</button><button data-t="consultorio">Consultorio</button>
 <button data-t="historial">Historial</button><button data-t="rendimiento">Rendimiento</button></nav>

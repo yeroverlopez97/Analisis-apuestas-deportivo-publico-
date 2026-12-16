@@ -1,8 +1,8 @@
-# Análisis deportivo de el usuario — bot de alertas + panel
+# Análisis deportivo del usuario — bot de alertas + panel
 
 ## Qué hay en este repositorio y cómo trabajar desde GitHub
 
-Este repo privado (`yeroverlopez97/analisis-apuestas-deportivas`) guarda el
+Este repo privado (`usuario/analisis-apuestas-deportivas`) guarda el
 **código del bot** completo: `main.py`, `bot/`, `tests/`, `config.json`,
 `fuentes-informacion.md` y la documentación del panel en `panel/`.
 
@@ -165,7 +165,7 @@ el pegado del token sin una vía nueva; estos pasos quedan como referencia
 histórica de cómo se creó:
 
 1. En Telegram, habla con **@BotFather** y envía `/newbot`. Te pedirá un
-   nombre y un usuario terminado en `bot` (p. ej. `alertas_yerover_bot`).
+   nombre y un usuario terminado en `bot` (p. ej. `alertas_deportivas_bot`).
 2. BotFather te dará un **token**. Ese token es una contraseña:
    **no lo pegues en el chat** (ni aquí ni en ningún sitio), no va en el
    código ni en `config.json`. Se guardará de forma segura y el programa
@@ -413,6 +413,36 @@ alerta registrada más (identificada como «Combinada doble», una
 por escaneo), sin cambiar el contrato de aviso de los escaneos
 programados.
 
+### Combinadas MyMatch mismo partido (`--mymatch`, 2026-12-16)
+
+Estilo MyMatch de Winamax: 3-5 patas del **mismo partido NBA** con
+líneas bajas de logro (puntos/rebotes y, si los datos dan,
+asistencias/triples/PRA), porcentajes muy altos aunque la cuota sea
+baja y cuota total objetivo >1,50.
+
+```bash
+python3 main.py --mymatch   # ESPN gratis, sin gasto OddsPapi
+```
+
+Ventana hoy 00:00 a mañana 07:00 hora canaria, solo partidos sin
+empezar. Una pata exige frecuencia ≥85 % en últimos 20 y ≥80 % en
+últimos 10 (muestra ≥18, gamelog ESPN), minutos de rotación y sin
+parte de lesión ESPN; si un partido no da patas a ese nivel, no se
+fuerza. La probabilidad de cada pata va suavizada (prior Beta hacia
+80 %, mezcla 20/10: 20/20 no es 100 %) y la conjunta descuenta la
+correlación del mismo partido sobre el producto, con rango
+conservador y pata débil señalada (`bot/mymatch.py`, umbrales en
+`config.json` → `mymatch`). Exporta `data/mymatch.json` (foto que
+caduca al empezar cada partido; también va en la pestaña MyMatch de
+la página de GitHub Pages).
+
+La cuota MyMatch de Winamax **no viene en el feed y no se inventa**:
+cada candidata lleva su cuota mínima justa
+(1/probabilidad conjunta conservadora) y solo tendría sentido si
+Winamax ofrece ≥ esa cuota y >1,50, comprobado a mano con las líneas
+exactas o el logro inferior. Solo análisis: no coloca apuestas, no
+registra apuestas de nadie y no es una alerta con doble confirmación.
+
 ## Precisión de picks (doble confirmación)
 
 Pedido por el usuario el 2026-12-13 («las alertas no terminan de ser
@@ -609,6 +639,7 @@ bot-analisis-deportivo/
 │   ├── oddspapi.py    # cliente OddsPapi v4 + guarda 250/mes
 │   ├── oddspapi_scan.py # escaneo real winamax.es vs Pinnacle+Polymarket
 │   ├── hit_rate.py    # frecuencia últimos 5/10/20 (gamelog ESPN)
+│   ├── mymatch.py     # combinadas MyMatch mismo partido NBA (--mymatch)
 │   ├── player_props.py # mercados de jugador NBA: proyección + EV
 │   ├── precision.py   # doble confirmación, confianza y ranking de picks
 │   ├── estudio.py     # modo estudio: informe ordenado por calidad

@@ -1,0 +1,2450 @@
+{
+ "generated_at": "2026-12-16T21:04:07.433233+00:00",
+ "generated_at_canary": "2026-12-16T21:04:07.433233+00:00",
+ "window": {
+  "start": "2026-12-16T00:00:00+00:00",
+  "end": "2026-12-17T07:00:00+00:00",
+  "timezone": "Atlantic/Canary",
+  "note": "hoy 00:00 a mañana 07:00 hora canaria; solo partidos sin empezar"
+ },
+ "source": "ESPN gratuito (caché diaria); sin gasto OddsPapi",
+ "method_note": "Patas del mismo partido con líneas bajas de logro: frecuencia >=85% en últimos 20 y >=80% en últimos 10 (ESPN, caché diaria, sin gasto OddsPapi), sin parte de lesión ESPN y con minutos de rotación. Probabilidad de cada pata suavizada (prior Beta hacia 80%, mezcla 20/10), no la frecuencia bruta. Conjunta = producto como referencia, descontado por correlación del mismo partido; cuota mínima justa = 1/probabilidad conjunta conservadora.",
+ "risk_note": "Riesgo: la frecuencia pasada no garantiza nada (rival, paliza, faltas, rol y minutos mueven varias patas a la vez) y combinar multiplica el margen de la casa. La cuota MyMatch de Winamax no viene en el feed y no se inventa: comprobarla en Winamax y solo tendría sentido si ofrece >= la cuota mínima justa y >1,50 con estas líneas exactas o el logro inferior. Si Winamax solo trae un logro superior, esta candidata ya no vale tal cual. Análisis, no apuesta colocada ni recomendación automática.",
+ "odds_note": "Cuota MyMatch Winamax no viene en el feed: no se inventa. Comprobar en Winamax; solo si ofrece >= cuota mínima justa y >1,50.",
+ "config": {
+  "min_freq20": 0.85,
+  "min_freq10": 0.8,
+  "min_sample": 18,
+  "min_minutes_season": 20.0,
+  "legs": [
+   3,
+   5
+  ],
+  "target_odds": 1.5
+ },
+ "games_considered": 13,
+ "candidates": [
+  {
+   "event": "Cleveland Cavaliers @ Orlando Magic",
+   "away": "CLE",
+   "home": "ORL",
+   "start_time": "2026-12-17T00:00:00+00:00",
+   "status": "candidata_a_comprobar_en_winamax",
+   "legs": [
+    {
+     "player": "Wendell Carter Jr.",
+     "player_id": "4277847",
+     "team": "ORL",
+     "stat": "player_rebounds",
+     "stat_label": "rebotes",
+     "line": 5.5,
+     "threshold": 6,
+     "direction": "over",
+     "label_es": "al menos 6 rebotes",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 10,
+      "sample": 10,
+      "pct": 1.0
+     },
+     "freq20": {
+      "hits": 19,
+      "sample": 20,
+      "pct": 0.95
+     },
+     "last_values": [
+      8,
+      6,
+      13,
+      7,
+      10,
+      9,
+      7,
+      11,
+      10,
+      7
+     ],
+     "mean20": 8.8,
+     "line_ratio": 0.686,
+     "minutes": {
+      "season": 31.9,
+      "last10": 31.4,
+      "last5": 30.0
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-15",
+     "prob": 0.9033
+    },
+    {
+     "player": "James Harden",
+     "player_id": "3992",
+     "team": "CLE",
+     "stat": "player_assists",
+     "stat_label": "asistencias",
+     "line": 3.5,
+     "threshold": 4,
+     "direction": "over",
+     "label_es": "al menos 4 asistencias",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 10,
+      "sample": 10,
+      "pct": 1.0
+     },
+     "freq20": {
+      "hits": 19,
+      "sample": 20,
+      "pct": 0.95
+     },
+     "last_values": [
+      9,
+      6,
+      5,
+      5,
+      9,
+      9,
+      5,
+      4,
+      9,
+      9
+     ],
+     "mean20": 6.4,
+     "line_ratio": 0.625,
+     "minutes": {
+      "season": 33.7,
+      "last10": 34.9,
+      "last5": 33.2
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-16",
+     "prob": 0.8937
+    },
+    {
+     "player": "Desmond Bane",
+     "player_id": "4066320",
+     "team": "ORL",
+     "stat": "player_points",
+     "stat_label": "puntos",
+     "line": 12.5,
+     "threshold": 13,
+     "direction": "over",
+     "label_es": "al menos 13 puntos",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 9,
+      "sample": 10,
+      "pct": 0.9
+     },
+     "freq20": {
+      "hits": 19,
+      "sample": 20,
+      "pct": 0.95
+     },
+     "last_values": [
+      21,
+      17,
+      21,
+      7,
+      27,
+      22,
+      20,
+      19,
+      20,
+      18
+     ],
+     "mean20": 19.4,
+     "line_ratio": 0.672,
+     "minutes": {
+      "season": 34.3,
+      "last10": 33.0,
+      "last5": 33.8
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-15",
+     "prob": 0.8766
+    }
+   ],
+   "joint_probability": 0.6864,
+   "joint_product_reference": 0.7077,
+   "joint_range": [
+    0.6369,
+    0.7289
+   ],
+   "correlation_factor": 0.97,
+   "min_fair_odds": 1.46,
+   "target_odds": 1.5,
+   "winamax_odds": null,
+   "weakest_leg": {
+    "player": "Desmond Bane",
+    "team": "ORL",
+    "stat": "player_points",
+    "line": 12.5,
+    "label_es": "al menos 13 puntos",
+    "prob": 0.8766
+   },
+   "warnings": [
+    "Correlación mismo partido: ritmo, paliza y minutos pueden tumbar varias patas a la vez; la conjunta ya lleva descuento y rango conservador, no es solo el producto.",
+    "Pata débil: Desmond Bane al menos 13 puntos (88% conservador, 19/20 en últimos 20).",
+    "Cuota MyMatch Winamax no disponible en el feed: comprobar en Winamax; solo tendría sentido si ofrece >= 1,46 (cuota mínima justa) y >1,50, con estas líneas o el logro inferior,",
+    "Lesiones/minutos según ESPN al generar; revisar parte y titulares antes del partido. Caducada al empezar: no apostar.",
+    "Su cuota justa ya queda <=1,50: si Winamax ofrece >1,50 con estas líneas, superaría la mínima justa; si ofrece menos, no cumple el objetivo >1,50.",
+    "Back-to-back según ESPN: CLE jugó en las 36 h previas; minutos y piernas pueden bajar, revisar rotación."
+   ],
+   "back_to_back": [
+    "CLE"
+   ],
+   "players_checked": 13,
+   "excluded_injury": 1,
+   "leg_options": 18
+  },
+  {
+   "event": "LA Clippers @ Charlotte Hornets",
+   "away": "LAC",
+   "home": "CHA",
+   "start_time": "2026-12-17T00:00:00+00:00",
+   "status": "candidata_a_comprobar_en_winamax",
+   "legs": [
+    {
+     "player": "Moussa Diabate",
+     "player_id": "4433249",
+     "team": "CHA",
+     "stat": "player_rebounds",
+     "stat_label": "rebotes",
+     "line": 5.5,
+     "threshold": 6,
+     "direction": "over",
+     "label_es": "al menos 6 rebotes",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 10,
+      "sample": 10,
+      "pct": 1.0
+     },
+     "freq20": {
+      "hits": 19,
+      "sample": 20,
+      "pct": 0.95
+     },
+     "last_values": [
+      16,
+      15,
+      10,
+      14,
+      7,
+      9,
+      11,
+      9,
+      10,
+      16
+     ],
+     "mean20": 10.8,
+     "line_ratio": 0.556,
+     "minutes": {
+      "season": 30.6,
+      "last10": 32.5,
+      "last5": 30.8
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-15",
+     "prob": 0.9057
+    },
+    {
+     "player": "Grayson Allen",
+     "player_id": "3135045",
+     "team": "CHA",
+     "stat": "player_points",
+     "stat_label": "puntos",
+     "line": 8.5,
+     "threshold": 9,
+     "direction": "over",
+     "label_es": "al menos 9 puntos",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 10,
+      "sample": 10,
+      "pct": 1.0
+     },
+     "freq20": {
+      "hits": 18,
+      "sample": 20,
+      "pct": 0.9
+     },
+     "last_values": [
+      27,
+      14,
+      12,
+      16,
+      11,
+      10,
+      13,
+      15,
+      10,
+      16
+     ],
+     "mean20": 14.2,
+     "line_ratio": 0.632,
+     "minutes": {
+      "season": 27.9,
+      "last10": 29.7,
+      "last5": 30.4
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-15",
+     "prob": 0.884
+    },
+    {
+     "player": "Darius Garland",
+     "player_id": "4396907",
+     "team": "LAC",
+     "stat": "player_assists",
+     "stat_label": "asistencias",
+     "line": 3.5,
+     "threshold": 4,
+     "direction": "over",
+     "label_es": "al menos 4 asistencias",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 9,
+      "sample": 10,
+      "pct": 0.9
+     },
+     "freq20": {
+      "hits": 19,
+      "sample": 20,
+      "pct": 0.95
+     },
+     "last_values": [
+      2,
+      8,
+      4,
+      9,
+      8,
+      7,
+      8,
+      7,
+      7,
+      7
+     ],
+     "mean20": 6.8,
+     "line_ratio": 0.588,
+     "minutes": {
+      "season": 32.6,
+      "last10": 31.8,
+      "last5": 31.4
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-14",
+     "prob": 0.8787
+    }
+   ],
+   "joint_probability": 0.6824,
+   "joint_product_reference": 0.7035,
+   "joint_range": [
+    0.6332,
+    0.7246
+   ],
+   "correlation_factor": 0.97,
+   "min_fair_odds": 1.47,
+   "target_odds": 1.5,
+   "winamax_odds": null,
+   "weakest_leg": {
+    "player": "Darius Garland",
+    "team": "LAC",
+    "stat": "player_assists",
+    "line": 3.5,
+    "label_es": "al menos 4 asistencias",
+    "prob": 0.8787
+   },
+   "warnings": [
+    "Correlación mismo partido: ritmo, paliza y minutos pueden tumbar varias patas a la vez; la conjunta ya lleva descuento y rango conservador, no es solo el producto.",
+    "Pata débil: Darius Garland al menos 4 asistencias (88% conservador, 19/20 en últimos 20).",
+    "Cuota MyMatch Winamax no disponible en el feed: comprobar en Winamax; solo tendría sentido si ofrece >= 1,47 (cuota mínima justa) y >1,50, con estas líneas o el logro inferior,",
+    "Lesiones/minutos según ESPN al generar; revisar parte y titulares antes del partido. Caducada al empezar: no apostar.",
+    "Su cuota justa ya queda <=1,50: si Winamax ofrece >1,50 con estas líneas, superaría la mínima justa; si ofrece menos, no cumple el objetivo >1,50."
+   ],
+   "back_to_back": [],
+   "players_checked": 13,
+   "excluded_injury": 0,
+   "leg_options": 18
+  },
+  {
+   "event": "Phoenix Suns @ Detroit Pistons",
+   "away": "PHX",
+   "home": "DET",
+   "start_time": "2026-12-17T00:00:00+00:00",
+   "status": "candidata_a_comprobar_en_winamax",
+   "legs": [
+    {
+     "player": "Ausar Thompson",
+     "player_id": "4684742",
+     "team": "DET",
+     "stat": "player_points_rebounds_assists",
+     "stat_label": "puntos+rebotes+asistencias",
+     "line": 18.5,
+     "threshold": 19,
+     "direction": "over",
+     "label_es": "al menos 19 puntos+rebotes+asistencias",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 10,
+      "sample": 10,
+      "pct": 1.0
+     },
+     "freq20": {
+      "hits": 19,
+      "sample": 20,
+      "pct": 0.95
+     },
+     "last_values": [
+      35,
+      23,
+      22,
+      25,
+      19,
+      21,
+      41,
+      30,
+      19,
+      27
+     ],
+     "mean20": 26.0,
+     "line_ratio": 0.731,
+     "minutes": {
+      "season": 30.0,
+      "last10": 31.9,
+      "last5": 31.8
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-15",
+     "prob": 0.8997
+    },
+    {
+     "player": "Dillon Brooks",
+     "player_id": "3155526",
+     "team": "PHX",
+     "stat": "player_points",
+     "stat_label": "puntos",
+     "line": 7.5,
+     "threshold": 8,
+     "direction": "over",
+     "label_es": "al menos 8 puntos",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 10,
+      "sample": 10,
+      "pct": 1.0
+     },
+     "freq20": {
+      "hits": 18,
+      "sample": 20,
+      "pct": 0.9
+     },
+     "last_values": [
+      16,
+      12,
+      12,
+      13,
+      25,
+      20,
+      32,
+      33,
+      28,
+      16
+     ],
+     "mean20": 17.5,
+     "line_ratio": 0.457,
+     "minutes": {
+      "season": 29.8,
+      "last10": 31.3,
+      "last5": 32.2
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-15",
+     "prob": 0.884
+    },
+    {
+     "player": "Devin Booker",
+     "player_id": "3136193",
+     "team": "PHX",
+     "stat": "player_threes",
+     "stat_label": "triples",
+     "line": 0.5,
+     "threshold": 1,
+     "direction": "over",
+     "label_es": "al menos 1 triples",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 10,
+      "sample": 10,
+      "pct": 1.0
+     },
+     "freq20": {
+      "hits": 19,
+      "sample": 20,
+      "pct": 0.95
+     },
+     "last_values": [
+      2,
+      2,
+      5,
+      2,
+      2,
+      3,
+      1,
+      1,
+      1,
+      4
+     ],
+     "mean20": 2.2,
+     "line_ratio": 0.455,
+     "minutes": {
+      "season": 35.0,
+      "last10": 36.5,
+      "last5": 35.6
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-15",
+     "prob": 0.8817
+    }
+   ],
+   "joint_probability": 0.6802,
+   "joint_product_reference": 0.7012,
+   "joint_range": [
+    0.6311,
+    0.7223
+   ],
+   "correlation_factor": 0.97,
+   "min_fair_odds": 1.47,
+   "target_odds": 1.5,
+   "winamax_odds": null,
+   "weakest_leg": {
+    "player": "Devin Booker",
+    "team": "PHX",
+    "stat": "player_threes",
+    "line": 0.5,
+    "label_es": "al menos 1 triples",
+    "prob": 0.8817
+   },
+   "warnings": [
+    "Correlación mismo partido: ritmo, paliza y minutos pueden tumbar varias patas a la vez; la conjunta ya lleva descuento y rango conservador, no es solo el producto.",
+    "Pata débil: Devin Booker al menos 1 triples (88% conservador, 19/20 en últimos 20).",
+    "Cuota MyMatch Winamax no disponible en el feed: comprobar en Winamax; solo tendría sentido si ofrece >= 1,47 (cuota mínima justa) y >1,50, con estas líneas o el logro inferior,",
+    "Lesiones/minutos según ESPN al generar; revisar parte y titulares antes del partido. Caducada al empezar: no apostar.",
+    "Su cuota justa ya queda <=1,50: si Winamax ofrece >1,50 con estas líneas, superaría la mínima justa; si ofrece menos, no cumple el objetivo >1,50."
+   ],
+   "back_to_back": [],
+   "players_checked": 11,
+   "excluded_injury": 3,
+   "leg_options": 15
+  },
+  {
+   "event": "Golden State Warriors @ Indiana Pacers",
+   "away": "GS",
+   "home": "IND",
+   "start_time": "2026-12-17T00:00:00+00:00",
+   "status": "candidata_a_comprobar_en_winamax",
+   "legs": [
+    {
+     "player": "Yaxel Lendeborg",
+     "player_id": "5175737",
+     "team": "GS",
+     "stat": "player_rebounds",
+     "stat_label": "rebotes",
+     "line": 3.5,
+     "threshold": 4,
+     "direction": "over",
+     "label_es": "al menos 4 rebotes",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 10,
+      "sample": 10,
+      "pct": 1.0
+     },
+     "freq20": {
+      "hits": 19,
+      "sample": 20,
+      "pct": 0.95
+     },
+     "last_values": [
+      8,
+      8,
+      8,
+      7,
+      8,
+      8,
+      9,
+      9,
+      7,
+      8
+     ],
+     "mean20": 7.2,
+     "line_ratio": 0.559,
+     "minutes": {
+      "season": 32.1,
+      "last10": 32.8,
+      "last5": 32.4
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-15",
+     "prob": 0.9057
+    },
+    {
+     "player": "Brandin Podziemski",
+     "player_id": "4709138",
+     "team": "GS",
+     "stat": "player_points",
+     "stat_label": "puntos",
+     "line": 7.5,
+     "threshold": 8,
+     "direction": "over",
+     "label_es": "al menos 8 puntos",
+     "freq5": {
+      "hits": 4,
+      "sample": 5,
+      "pct": 0.8
+     },
+     "freq10": {
+      "hits": 9,
+      "sample": 10,
+      "pct": 0.9
+     },
+     "freq20": {
+      "hits": 19,
+      "sample": 20,
+      "pct": 0.95
+     },
+     "last_values": [
+      15,
+      18,
+      13,
+      16,
+      24,
+      21,
+      12,
+      23,
+      24,
+      4
+     ],
+     "mean20": 16.6,
+     "line_ratio": 0.482,
+     "minutes": {
+      "season": 33.0,
+      "last10": 34.4,
+      "last5": 34.6
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-15",
+     "prob": 0.8823
+    },
+    {
+     "player": "Pascal Siakam",
+     "player_id": "3149673",
+     "team": "IND",
+     "stat": "player_points",
+     "stat_label": "puntos",
+     "line": 12.5,
+     "threshold": 13,
+     "direction": "over",
+     "label_es": "al menos 13 puntos",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 9,
+      "sample": 10,
+      "pct": 0.9
+     },
+     "freq20": {
+      "hits": 19,
+      "sample": 20,
+      "pct": 0.95
+     },
+     "last_values": [
+      21,
+      25,
+      20,
+      11,
+      14,
+      38,
+      24,
+      22,
+      20,
+      19
+     ],
+     "mean20": 22.2,
+     "line_ratio": 0.586,
+     "minutes": {
+      "season": 31.5,
+      "last10": 30.2,
+      "last5": 29.8
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-13",
+     "prob": 0.8761
+    }
+   ],
+   "joint_probability": 0.6791,
+   "joint_product_reference": 0.7001,
+   "joint_range": [
+    0.6301,
+    0.7211
+   ],
+   "correlation_factor": 0.97,
+   "min_fair_odds": 1.47,
+   "target_odds": 1.5,
+   "winamax_odds": null,
+   "weakest_leg": {
+    "player": "Pascal Siakam",
+    "team": "IND",
+    "stat": "player_points",
+    "line": 12.5,
+    "label_es": "al menos 13 puntos",
+    "prob": 0.8761
+   },
+   "warnings": [
+    "Correlación mismo partido: ritmo, paliza y minutos pueden tumbar varias patas a la vez; la conjunta ya lleva descuento y rango conservador, no es solo el producto.",
+    "Pata débil: Pascal Siakam al menos 13 puntos (88% conservador, 19/20 en últimos 20).",
+    "Cuota MyMatch Winamax no disponible en el feed: comprobar en Winamax; solo tendría sentido si ofrece >= 1,47 (cuota mínima justa) y >1,50, con estas líneas o el logro inferior,",
+    "Lesiones/minutos según ESPN al generar; revisar parte y titulares antes del partido. Caducada al empezar: no apostar.",
+    "Su cuota justa ya queda <=1,50: si Winamax ofrece >1,50 con estas líneas, superaría la mínima justa; si ofrece menos, no cumple el objetivo >1,50."
+   ],
+   "back_to_back": [],
+   "players_checked": 9,
+   "excluded_injury": 2,
+   "leg_options": 16
+  },
+  {
+   "event": "Washington Wizards @ Boston Celtics",
+   "away": "WSH",
+   "home": "BOS",
+   "start_time": "2026-12-17T00:00:00+00:00",
+   "status": "candidata_a_comprobar_en_winamax",
+   "legs": [
+    {
+     "player": "Jayson Tatum",
+     "player_id": "4065648",
+     "team": "BOS",
+     "stat": "player_assists",
+     "stat_label": "asistencias",
+     "line": 2.5,
+     "threshold": 3,
+     "direction": "over",
+     "label_es": "al menos 3 asistencias",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 10,
+      "sample": 10,
+      "pct": 1.0
+     },
+     "freq20": {
+      "hits": 20,
+      "sample": 20,
+      "pct": 1.0
+     },
+     "last_values": [
+      6,
+      8,
+      5,
+      7,
+      10,
+      7,
+      6,
+      3,
+      7,
+      11
+     ],
+     "mean20": 6.7,
+     "line_ratio": 0.451,
+     "minutes": {
+      "season": 35.0,
+      "last10": 36.8,
+      "last5": 38.2
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-13",
+     "prob": 0.9213
+    },
+    {
+     "player": "AJ Dybantsa",
+     "player_id": "5142718",
+     "team": "WSH",
+     "stat": "player_rebounds",
+     "stat_label": "rebotes",
+     "line": 3.5,
+     "threshold": 4,
+     "direction": "over",
+     "label_es": "al menos 4 rebotes",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 10,
+      "sample": 10,
+      "pct": 1.0
+     },
+     "freq20": {
+      "hits": 20,
+      "sample": 20,
+      "pct": 1.0
+     },
+     "last_values": [
+      10,
+      8,
+      11,
+      6,
+      6,
+      14,
+      8,
+      10,
+      10,
+      4
+     ],
+     "mean20": 7.8,
+     "line_ratio": 0.51,
+     "minutes": {
+      "season": 34.5,
+      "last10": 35.4,
+      "last5": 34.8
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-15",
+     "prob": 0.9213
+    },
+    {
+     "player": "Kyshawn George",
+     "player_id": "5174563",
+     "team": "WSH",
+     "stat": "player_points_rebounds_assists",
+     "stat_label": "puntos+rebotes+asistencias",
+     "line": 16.5,
+     "threshold": 17,
+     "direction": "over",
+     "label_es": "al menos 17 puntos+rebotes+asistencias",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 10,
+      "sample": 10,
+      "pct": 1.0
+     },
+     "freq20": {
+      "hits": 20,
+      "sample": 20,
+      "pct": 1.0
+     },
+     "last_values": [
+      23,
+      31,
+      36,
+      22,
+      22,
+      41,
+      27,
+      28,
+      24,
+      18
+     ],
+     "mean20": 27.6,
+     "line_ratio": 0.615,
+     "minutes": {
+      "season": 33.7,
+      "last10": 34.0,
+      "last5": 33.6
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-15",
+     "prob": 0.9213
+    },
+    {
+     "player": "Neemias Queta",
+     "player_id": "4397424",
+     "team": "BOS",
+     "stat": "player_rebounds",
+     "stat_label": "rebotes",
+     "line": 3.5,
+     "threshold": 4,
+     "direction": "over",
+     "label_es": "al menos 4 rebotes",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 10,
+      "sample": 10,
+      "pct": 1.0
+     },
+     "freq20": {
+      "hits": 19,
+      "sample": 20,
+      "pct": 0.95
+     },
+     "last_values": [
+      10,
+      5,
+      22,
+      6,
+      4,
+      5,
+      6,
+      6,
+      5,
+      7
+     ],
+     "mean20": 7.8,
+     "line_ratio": 0.516,
+     "minutes": {
+      "season": 23.7,
+      "last10": 24.9,
+      "last5": 23.8
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-15",
+     "prob": 0.9057
+    }
+   ],
+   "joint_probability": 0.6764,
+   "joint_product_reference": 0.7083,
+   "joint_range": [
+    0.6374,
+    0.7295
+   ],
+   "correlation_factor": 0.955,
+   "min_fair_odds": 1.48,
+   "target_odds": 1.5,
+   "winamax_odds": null,
+   "weakest_leg": {
+    "player": "Neemias Queta",
+    "team": "BOS",
+    "stat": "player_rebounds",
+    "line": 3.5,
+    "label_es": "al menos 4 rebotes",
+    "prob": 0.9057
+   },
+   "warnings": [
+    "Correlación mismo partido: ritmo, paliza y minutos pueden tumbar varias patas a la vez; la conjunta ya lleva descuento y rango conservador, no es solo el producto.",
+    "Pata débil: Neemias Queta al menos 4 rebotes (91% conservador, 19/20 en últimos 20).",
+    "Cuota MyMatch Winamax no disponible en el feed: comprobar en Winamax; solo tendría sentido si ofrece >= 1,48 (cuota mínima justa) y >1,50, con estas líneas o el logro inferior,",
+    "Lesiones/minutos según ESPN al generar; revisar parte y titulares antes del partido. Caducada al empezar: no apostar.",
+    "Su cuota justa ya queda <=1,50: si Winamax ofrece >1,50 con estas líneas, superaría la mínima justa; si ofrece menos, no cumple el objetivo >1,50."
+   ],
+   "back_to_back": [],
+   "players_checked": 9,
+   "excluded_injury": 3,
+   "leg_options": 22
+  },
+  {
+   "event": "Dallas Mavericks @ Brooklyn Nets",
+   "away": "DAL",
+   "home": "BKN",
+   "start_time": "2026-12-17T00:30:00+00:00",
+   "status": "candidata_a_comprobar_en_winamax",
+   "legs": [
+    {
+     "player": "Cooper Flagg",
+     "player_id": "5041939",
+     "team": "DAL",
+     "stat": "player_assists",
+     "stat_label": "asistencias",
+     "line": 3.5,
+     "threshold": 4,
+     "direction": "over",
+     "label_es": "al menos 4 asistencias",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 10,
+      "sample": 10,
+      "pct": 1.0
+     },
+     "freq20": {
+      "hits": 19,
+      "sample": 20,
+      "pct": 0.95
+     },
+     "last_values": [
+      9,
+      8,
+      4,
+      12,
+      8,
+      5,
+      10,
+      8,
+      10,
+      11
+     ],
+     "mean20": 7.3,
+     "line_ratio": 0.544,
+     "minutes": {
+      "season": 34.6,
+      "last10": 36.1,
+      "last5": 37.4
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-15",
+     "prob": 0.8997
+    },
+    {
+     "player": "Julius Randle",
+     "player_id": "3064514",
+     "team": "BKN",
+     "stat": "player_points_rebounds_assists",
+     "stat_label": "puntos+rebotes+asistencias",
+     "line": 25.5,
+     "threshold": 26,
+     "direction": "over",
+     "label_es": "al menos 26 puntos+rebotes+asistencias",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 10,
+      "sample": 10,
+      "pct": 1.0
+     },
+     "freq20": {
+      "hits": 18,
+      "sample": 20,
+      "pct": 0.9
+     },
+     "last_values": [
+      37,
+      40,
+      31,
+      37,
+      29,
+      30,
+      36,
+      42,
+      38,
+      37
+     ],
+     "mean20": 33.2,
+     "line_ratio": 0.782,
+     "minutes": {
+      "season": 33.9,
+      "last10": 35.2,
+      "last5": 35.4
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-15",
+     "prob": 0.884
+    },
+    {
+     "player": "Jordan Poole",
+     "player_id": "4277956",
+     "team": "BKN",
+     "stat": "player_threes",
+     "stat_label": "triples",
+     "line": 0.5,
+     "threshold": 1,
+     "direction": "over",
+     "label_es": "al menos 1 triples",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 10,
+      "sample": 10,
+      "pct": 1.0
+     },
+     "freq20": {
+      "hits": 19,
+      "sample": 20,
+      "pct": 0.95
+     },
+     "last_values": [
+      3,
+      6,
+      3,
+      3,
+      2,
+      1,
+      3,
+      1,
+      1,
+      2
+     ],
+     "mean20": 1.9,
+     "line_ratio": 0.513,
+     "minutes": {
+      "season": 21.3,
+      "last10": 21.2,
+      "last5": 17.6
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-15",
+     "prob": 0.881
+    }
+   ],
+   "joint_probability": 0.6797,
+   "joint_product_reference": 0.7007,
+   "joint_range": [
+    0.6306,
+    0.7217
+   ],
+   "correlation_factor": 0.97,
+   "min_fair_odds": 1.47,
+   "target_odds": 1.5,
+   "winamax_odds": null,
+   "weakest_leg": {
+    "player": "Jordan Poole",
+    "team": "BKN",
+    "stat": "player_threes",
+    "line": 0.5,
+    "label_es": "al menos 1 triples",
+    "prob": 0.881
+   },
+   "warnings": [
+    "Correlación mismo partido: ritmo, paliza y minutos pueden tumbar varias patas a la vez; la conjunta ya lleva descuento y rango conservador, no es solo el producto.",
+    "Pata débil: Jordan Poole al menos 1 triples (88% conservador, 19/20 en últimos 20).",
+    "Cuota MyMatch Winamax no disponible en el feed: comprobar en Winamax; solo tendría sentido si ofrece >= 1,47 (cuota mínima justa) y >1,50, con estas líneas o el logro inferior,",
+    "Lesiones/minutos según ESPN al generar; revisar parte y titulares antes del partido. Caducada al empezar: no apostar.",
+    "Su cuota justa ya queda <=1,50: si Winamax ofrece >1,50 con estas líneas, superaría la mínima justa; si ofrece menos, no cumple el objetivo >1,50."
+   ],
+   "back_to_back": [],
+   "players_checked": 12,
+   "excluded_injury": 3,
+   "leg_options": 10
+  },
+  {
+   "event": "San Antonio Spurs @ Toronto Raptors",
+   "away": "SA",
+   "home": "TOR",
+   "start_time": "2026-12-17T00:30:00+00:00",
+   "status": "candidata_a_comprobar_en_winamax",
+   "legs": [
+    {
+     "player": "Immanuel Quickley",
+     "player_id": "4395724",
+     "team": "TOR",
+     "stat": "player_points_rebounds_assists",
+     "stat_label": "puntos+rebotes+asistencias",
+     "line": 20.5,
+     "threshold": 21,
+     "direction": "over",
+     "label_es": "al menos 21 puntos+rebotes+asistencias",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 10,
+      "sample": 10,
+      "pct": 1.0
+     },
+     "freq20": {
+      "hits": 19,
+      "sample": 20,
+      "pct": 0.95
+     },
+     "last_values": [
+      32,
+      31,
+      22,
+      48,
+      33,
+      27,
+      22,
+      34,
+      28,
+      24
+     ],
+     "mean20": 28.4,
+     "line_ratio": 0.741,
+     "minutes": {
+      "season": 32.5,
+      "last10": 33.5,
+      "last5": 33.0
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-15",
+     "prob": 0.9057
+    },
+    {
+     "player": "Scottie Barnes",
+     "player_id": "4433134",
+     "team": "TOR",
+     "stat": "player_points",
+     "stat_label": "puntos",
+     "line": 19.5,
+     "threshold": 20,
+     "direction": "over",
+     "label_es": "al menos 20 puntos",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 10,
+      "sample": 10,
+      "pct": 1.0
+     },
+     "freq20": {
+      "hits": 17,
+      "sample": 19,
+      "pct": 0.8947
+     },
+     "last_values": [
+      20,
+      29,
+      31,
+      34,
+      41,
+      39,
+      54,
+      27,
+      24,
+      29
+     ],
+     "mean20": 28.7,
+     "line_ratio": 0.696,
+     "minutes": {
+      "season": 35.4,
+      "last10": 36.9,
+      "last5": 37.2
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-15",
+     "prob": 0.8807
+    },
+    {
+     "player": "Victor Wembanyama",
+     "player_id": "5104157",
+     "team": "SA",
+     "stat": "player_points",
+     "stat_label": "puntos",
+     "line": 24.5,
+     "threshold": 25,
+     "direction": "over",
+     "label_es": "al menos 25 puntos",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 10,
+      "sample": 10,
+      "pct": 1.0
+     },
+     "freq20": {
+      "hits": 18,
+      "sample": 20,
+      "pct": 0.9
+     },
+     "last_values": [
+      50,
+      44,
+      25,
+      40,
+      34,
+      40,
+      35,
+      30,
+      46,
+      39
+     ],
+     "mean20": 33.6,
+     "line_ratio": 0.743,
+     "minutes": {
+      "season": 31.6,
+      "last10": 34.8,
+      "last5": 36.0
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-16",
+     "prob": 0.878
+    }
+   ],
+   "joint_probability": 0.6793,
+   "joint_product_reference": 0.7003,
+   "joint_range": [
+    0.6303,
+    0.7213
+   ],
+   "correlation_factor": 0.97,
+   "min_fair_odds": 1.47,
+   "target_odds": 1.5,
+   "winamax_odds": null,
+   "weakest_leg": {
+    "player": "Victor Wembanyama",
+    "team": "SA",
+    "stat": "player_points",
+    "line": 24.5,
+    "label_es": "al menos 25 puntos",
+    "prob": 0.878
+   },
+   "warnings": [
+    "Correlación mismo partido: ritmo, paliza y minutos pueden tumbar varias patas a la vez; la conjunta ya lleva descuento y rango conservador, no es solo el producto.",
+    "Pata débil: Victor Wembanyama al menos 25 puntos (88% conservador, 18/20 en últimos 20).",
+    "Cuota MyMatch Winamax no disponible en el feed: comprobar en Winamax; solo tendría sentido si ofrece >= 1,47 (cuota mínima justa) y >1,50, con estas líneas o el logro inferior,",
+    "Lesiones/minutos según ESPN al generar; revisar parte y titulares antes del partido. Caducada al empezar: no apostar.",
+    "Su cuota justa ya queda <=1,50: si Winamax ofrece >1,50 con estas líneas, superaría la mínima justa; si ofrece menos, no cumple el objetivo >1,50.",
+    "Back-to-back según ESPN: SA jugó en las 36 h previas; minutos y piernas pueden bajar, revisar rotación."
+   ],
+   "back_to_back": [
+    "SA"
+   ],
+   "players_checked": 11,
+   "excluded_injury": 4,
+   "leg_options": 16
+  },
+  {
+   "event": "Miami Heat @ Memphis Grizzlies",
+   "away": "MIA",
+   "home": "MEM",
+   "start_time": "2026-12-17T01:00:00+00:00",
+   "status": "candidata_a_comprobar_en_winamax",
+   "legs": [
+    {
+     "player": "Cedric Coward",
+     "player_id": "4903027",
+     "team": "MEM",
+     "stat": "player_points_rebounds_assists",
+     "stat_label": "puntos+rebotes+asistencias",
+     "line": 18.5,
+     "threshold": 19,
+     "direction": "over",
+     "label_es": "al menos 19 puntos+rebotes+asistencias",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 10,
+      "sample": 10,
+      "pct": 1.0
+     },
+     "freq20": {
+      "hits": 19,
+      "sample": 20,
+      "pct": 0.95
+     },
+     "last_values": [
+      28,
+      25,
+      28,
+      33,
+      31,
+      25,
+      19,
+      29,
+      43,
+      56
+     ],
+     "mean20": 30.0,
+     "line_ratio": 0.633,
+     "minutes": {
+      "season": 29.4,
+      "last10": 30.4,
+      "last5": 32.0
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-15",
+     "prob": 0.8997
+    },
+    {
+     "player": "Giannis Antetokounmpo",
+     "player_id": "3032977",
+     "team": "MIA",
+     "stat": "player_assists",
+     "stat_label": "asistencias",
+     "line": 2.5,
+     "threshold": 3,
+     "direction": "over",
+     "label_es": "al menos 3 asistencias",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 10,
+      "sample": 10,
+      "pct": 1.0
+     },
+     "freq20": {
+      "hits": 19,
+      "sample": 20,
+      "pct": 0.95
+     },
+     "last_values": [
+      6,
+      9,
+      4,
+      3,
+      4,
+      5,
+      3,
+      7,
+      7,
+      10
+     ],
+     "mean20": 5.8,
+     "line_ratio": 0.517,
+     "minutes": {
+      "season": 32.2,
+      "last10": 32.0,
+      "last5": 31.8
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-15",
+     "prob": 0.8867
+    },
+    {
+     "player": "Davion Mitchell",
+     "player_id": "4278053",
+     "team": "MIA",
+     "stat": "player_points",
+     "stat_label": "puntos",
+     "line": 9.5,
+     "threshold": 10,
+     "direction": "over",
+     "label_es": "al menos 10 puntos",
+     "freq5": {
+      "hits": 4,
+      "sample": 5,
+      "pct": 0.8
+     },
+     "freq10": {
+      "hits": 9,
+      "sample": 10,
+      "pct": 0.9
+     },
+     "freq20": {
+      "hits": 19,
+      "sample": 20,
+      "pct": 0.95
+     },
+     "last_values": [
+      14,
+      20,
+      12,
+      14,
+      16,
+      16,
+      11,
+      7,
+      15,
+      10
+     ],
+     "mean20": 15.6,
+     "line_ratio": 0.643,
+     "minutes": {
+      "season": 35.4,
+      "last10": 35.2,
+      "last5": 33.6
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-15",
+     "prob": 0.8815
+    }
+   ],
+   "joint_probability": 0.6821,
+   "joint_product_reference": 0.7032,
+   "joint_range": [
+    0.6329,
+    0.7243
+   ],
+   "correlation_factor": 0.97,
+   "min_fair_odds": 1.47,
+   "target_odds": 1.5,
+   "winamax_odds": null,
+   "weakest_leg": {
+    "player": "Davion Mitchell",
+    "team": "MIA",
+    "stat": "player_points",
+    "line": 9.5,
+    "label_es": "al menos 10 puntos",
+    "prob": 0.8815
+   },
+   "warnings": [
+    "Correlación mismo partido: ritmo, paliza y minutos pueden tumbar varias patas a la vez; la conjunta ya lleva descuento y rango conservador, no es solo el producto.",
+    "Pata débil: Davion Mitchell al menos 10 puntos (88% conservador, 19/20 en últimos 20).",
+    "Cuota MyMatch Winamax no disponible en el feed: comprobar en Winamax; solo tendría sentido si ofrece >= 1,47 (cuota mínima justa) y >1,50, con estas líneas o el logro inferior,",
+    "Lesiones/minutos según ESPN al generar; revisar parte y titulares antes del partido. Caducada al empezar: no apostar.",
+    "Su cuota justa ya queda <=1,50: si Winamax ofrece >1,50 con estas líneas, superaría la mínima justa; si ofrece menos, no cumple el objetivo >1,50."
+   ],
+   "back_to_back": [],
+   "players_checked": 11,
+   "excluded_injury": 2,
+   "leg_options": 18
+  },
+  {
+   "event": "Utah Jazz @ Chicago Bulls",
+   "away": "UTAH",
+   "home": "CHI",
+   "start_time": "2026-12-17T01:00:00+00:00",
+   "status": "candidata_a_comprobar_en_winamax",
+   "legs": [
+    {
+     "player": "Keyonte George",
+     "player_id": "4433627",
+     "team": "UTAH",
+     "stat": "player_points",
+     "stat_label": "puntos",
+     "line": 11.5,
+     "threshold": 12,
+     "direction": "over",
+     "label_es": "al menos 12 puntos",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 10,
+      "sample": 10,
+      "pct": 1.0
+     },
+     "freq20": {
+      "hits": 19,
+      "sample": 20,
+      "pct": 0.95
+     },
+     "last_values": [
+      15,
+      14,
+      25,
+      32,
+      18,
+      19,
+      22,
+      26,
+      12,
+      25
+     ],
+     "mean20": 20.8,
+     "line_ratio": 0.577,
+     "minutes": {
+      "season": 34.3,
+      "last10": 35.8,
+      "last5": 36.4
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-15",
+     "prob": 0.9057
+    },
+    {
+     "player": "Tre Jones",
+     "player_id": "4395626",
+     "team": "CHI",
+     "stat": "player_points",
+     "stat_label": "puntos",
+     "line": 7.5,
+     "threshold": 8,
+     "direction": "over",
+     "label_es": "al menos 8 puntos",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 10,
+      "sample": 10,
+      "pct": 1.0
+     },
+     "freq20": {
+      "hits": 18,
+      "sample": 20,
+      "pct": 0.9
+     },
+     "last_values": [
+      9,
+      16,
+      10,
+      19,
+      16,
+      13,
+      10,
+      17,
+      11,
+      13
+     ],
+     "mean20": 12.2,
+     "line_ratio": 0.653,
+     "minutes": {
+      "season": 20.5,
+      "last10": 22.1,
+      "last5": 21.2
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-15",
+     "prob": 0.884
+    },
+    {
+     "player": "Josh Giddey",
+     "player_id": "4871145",
+     "team": "CHI",
+     "stat": "player_points_rebounds_assists",
+     "stat_label": "puntos+rebotes+asistencias",
+     "line": 15.5,
+     "threshold": 16,
+     "direction": "over",
+     "label_es": "al menos 16 puntos+rebotes+asistencias",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 9,
+      "sample": 10,
+      "pct": 0.9
+     },
+     "freq20": {
+      "hits": 19,
+      "sample": 20,
+      "pct": 0.95
+     },
+     "last_values": [
+      41,
+      15,
+      59,
+      17,
+      30,
+      22,
+      24,
+      30,
+      23,
+      29
+     ],
+     "mean20": 26.8,
+     "line_ratio": 0.597,
+     "minutes": {
+      "season": 28.7,
+      "last10": 29.3,
+      "last5": 29.0
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-15",
+     "prob": 0.8763
+    }
+   ],
+   "joint_probability": 0.6806,
+   "joint_product_reference": 0.7016,
+   "joint_range": [
+    0.6314,
+    0.7226
+   ],
+   "correlation_factor": 0.97,
+   "min_fair_odds": 1.47,
+   "target_odds": 1.5,
+   "winamax_odds": null,
+   "weakest_leg": {
+    "player": "Josh Giddey",
+    "team": "CHI",
+    "stat": "player_points_rebounds_assists",
+    "line": 15.5,
+    "label_es": "al menos 16 puntos+rebotes+asistencias",
+    "prob": 0.8763
+   },
+   "warnings": [
+    "Correlación mismo partido: ritmo, paliza y minutos pueden tumbar varias patas a la vez; la conjunta ya lleva descuento y rango conservador, no es solo el producto.",
+    "Pata débil: Josh Giddey al menos 16 puntos+rebotes+asistencias (88% conservador, 19/20 en últimos 20).",
+    "Cuota MyMatch Winamax no disponible en el feed: comprobar en Winamax; solo tendría sentido si ofrece >= 1,47 (cuota mínima justa) y >1,50, con estas líneas o el logro inferior,",
+    "Lesiones/minutos según ESPN al generar; revisar parte y titulares antes del partido. Caducada al empezar: no apostar.",
+    "Su cuota justa ya queda <=1,50: si Winamax ofrece >1,50 con estas líneas, superaría la mínima justa; si ofrece menos, no cumple el objetivo >1,50."
+   ],
+   "back_to_back": [],
+   "players_checked": 12,
+   "excluded_injury": 1,
+   "leg_options": 14
+  },
+  {
+   "event": "New York Knicks @ New Orleans Pelicans",
+   "away": "NY",
+   "home": "NO",
+   "start_time": "2026-12-17T01:00:00+00:00",
+   "status": "candidata_a_comprobar_en_winamax",
+   "legs": [
+    {
+     "player": "Jalen Brunson",
+     "player_id": "3934672",
+     "team": "NY",
+     "stat": "player_assists",
+     "stat_label": "asistencias",
+     "line": 2.5,
+     "threshold": 3,
+     "direction": "over",
+     "label_es": "al menos 3 asistencias",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 10,
+      "sample": 10,
+      "pct": 1.0
+     },
+     "freq20": {
+      "hits": 19,
+      "sample": 20,
+      "pct": 0.95
+     },
+     "last_values": [
+      7,
+      5,
+      8,
+      3,
+      6,
+      9,
+      7,
+      5,
+      6,
+      3
+     ],
+     "mean20": 6.1,
+     "line_ratio": 0.492,
+     "minutes": {
+      "season": 35.1,
+      "last10": 36.0,
+      "last5": 37.2
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-15",
+     "prob": 0.8997
+    },
+    {
+     "player": "Zion Williamson",
+     "player_id": "4395628",
+     "team": "NO",
+     "stat": "player_points",
+     "stat_label": "puntos",
+     "line": 15.5,
+     "threshold": 16,
+     "direction": "over",
+     "label_es": "al menos 16 puntos",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 10,
+      "sample": 10,
+      "pct": 1.0
+     },
+     "freq20": {
+      "hits": 18,
+      "sample": 20,
+      "pct": 0.9
+     },
+     "last_values": [
+      24,
+      22,
+      25,
+      25,
+      34,
+      18,
+      29,
+      31,
+      23,
+      24
+     ],
+     "mean20": 23.4,
+     "line_ratio": 0.682,
+     "minutes": {
+      "season": 33.4,
+      "last10": 35.3,
+      "last5": 35.0
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-15",
+     "prob": 0.884
+    },
+    {
+     "player": "Karl-Anthony Towns",
+     "player_id": "3136195",
+     "team": "NY",
+     "stat": "player_points_rebounds_assists",
+     "stat_label": "puntos+rebotes+asistencias",
+     "line": 29.5,
+     "threshold": 30,
+     "direction": "over",
+     "label_es": "al menos 30 puntos+rebotes+asistencias",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 9,
+      "sample": 10,
+      "pct": 0.9
+     },
+     "freq20": {
+      "hits": 19,
+      "sample": 20,
+      "pct": 0.95
+     },
+     "last_values": [
+      38,
+      48,
+      29,
+      33,
+      42,
+      43,
+      35,
+      49,
+      31,
+      32
+     ],
+     "mean20": 38.6,
+     "line_ratio": 0.777,
+     "minutes": {
+      "season": 32.6,
+      "last10": 32.4,
+      "last5": 32.4
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-15",
+     "prob": 0.8814
+    }
+   ],
+   "joint_probability": 0.68,
+   "joint_product_reference": 0.701,
+   "joint_range": [
+    0.6309,
+    0.722
+   ],
+   "correlation_factor": 0.97,
+   "min_fair_odds": 1.47,
+   "target_odds": 1.5,
+   "winamax_odds": null,
+   "weakest_leg": {
+    "player": "Karl-Anthony Towns",
+    "team": "NY",
+    "stat": "player_points_rebounds_assists",
+    "line": 29.5,
+    "label_es": "al menos 30 puntos+rebotes+asistencias",
+    "prob": 0.8814
+   },
+   "warnings": [
+    "Correlación mismo partido: ritmo, paliza y minutos pueden tumbar varias patas a la vez; la conjunta ya lleva descuento y rango conservador, no es solo el producto.",
+    "Pata débil: Karl-Anthony Towns al menos 30 puntos+rebotes+asistencias (88% conservador, 19/20 en últimos 20).",
+    "Cuota MyMatch Winamax no disponible en el feed: comprobar en Winamax; solo tendría sentido si ofrece >= 1,47 (cuota mínima justa) y >1,50, con estas líneas o el logro inferior,",
+    "Lesiones/minutos según ESPN al generar; revisar parte y titulares antes del partido. Caducada al empezar: no apostar.",
+    "Su cuota justa ya queda <=1,50: si Winamax ofrece >1,50 con estas líneas, superaría la mínima justa; si ofrece menos, no cumple el objetivo >1,50."
+   ],
+   "back_to_back": [],
+   "players_checked": 14,
+   "excluded_injury": 0,
+   "leg_options": 22
+  },
+  {
+   "event": "Sacramento Kings @ Oklahoma City Thunder",
+   "away": "SAC",
+   "home": "OKC",
+   "start_time": "2026-12-17T01:00:00+00:00",
+   "status": "candidata_a_comprobar_en_winamax",
+   "legs": [
+    {
+     "player": "Jared McCain",
+     "player_id": "4683778",
+     "team": "OKC",
+     "stat": "player_points",
+     "stat_label": "puntos",
+     "line": 8.5,
+     "threshold": 9,
+     "direction": "over",
+     "label_es": "al menos 9 puntos",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 10,
+      "sample": 10,
+      "pct": 1.0
+     },
+     "freq20": {
+      "hits": 19,
+      "sample": 20,
+      "pct": 0.95
+     },
+     "last_values": [
+      18,
+      20,
+      13,
+      9,
+      9,
+      20,
+      12,
+      21,
+      20,
+      17
+     ],
+     "mean20": 15.4,
+     "line_ratio": 0.583,
+     "minutes": {
+      "season": 28.4,
+      "last10": 30.3,
+      "last5": 29.8
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-13",
+     "prob": 0.8937
+    },
+    {
+     "player": "Domantas Sabonis",
+     "player_id": "3155942",
+     "team": "SAC",
+     "stat": "player_rebounds",
+     "stat_label": "rebotes",
+     "line": 6.5,
+     "threshold": 7,
+     "direction": "over",
+     "label_es": "al menos 7 rebotes",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 10,
+      "sample": 10,
+      "pct": 1.0
+     },
+     "freq20": {
+      "hits": 19,
+      "sample": 20,
+      "pct": 0.95
+     },
+     "last_values": [
+      16,
+      17,
+      12,
+      10,
+      19,
+      7,
+      11,
+      13,
+      13,
+      7
+     ],
+     "mean20": 12.2,
+     "line_ratio": 0.574,
+     "minutes": {
+      "season": 31.6,
+      "last10": 29.5,
+      "last5": 25.4
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-14",
+     "prob": 0.8837
+    },
+    {
+     "player": "Darius Acuff Jr.",
+     "player_id": "5142620",
+     "team": "SAC",
+     "stat": "player_points",
+     "stat_label": "puntos",
+     "line": 16.5,
+     "threshold": 17,
+     "direction": "over",
+     "label_es": "al menos 17 puntos",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 9,
+      "sample": 10,
+      "pct": 0.9
+     },
+     "freq20": {
+      "hits": 19,
+      "sample": 20,
+      "pct": 0.95
+     },
+     "last_values": [
+      18,
+      21,
+      12,
+      22,
+      31,
+      32,
+      23,
+      22,
+      29,
+      36
+     ],
+     "mean20": 26.4,
+     "line_ratio": 0.645,
+     "minutes": {
+      "season": 37.0,
+      "last10": 37.4,
+      "last5": 38.0
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-14",
+     "prob": 0.8823
+    }
+   ],
+   "joint_probability": 0.6759,
+   "joint_product_reference": 0.6968,
+   "joint_range": [
+    0.6271,
+    0.7177
+   ],
+   "correlation_factor": 0.97,
+   "min_fair_odds": 1.48,
+   "target_odds": 1.5,
+   "winamax_odds": null,
+   "weakest_leg": {
+    "player": "Darius Acuff Jr.",
+    "team": "SAC",
+    "stat": "player_points",
+    "line": 16.5,
+    "label_es": "al menos 17 puntos",
+    "prob": 0.8823
+   },
+   "warnings": [
+    "Correlación mismo partido: ritmo, paliza y minutos pueden tumbar varias patas a la vez; la conjunta ya lleva descuento y rango conservador, no es solo el producto.",
+    "Pata débil: Darius Acuff Jr. al menos 17 puntos (88% conservador, 19/20 en últimos 20).",
+    "Cuota MyMatch Winamax no disponible en el feed: comprobar en Winamax; solo tendría sentido si ofrece >= 1,48 (cuota mínima justa) y >1,50, con estas líneas o el logro inferior,",
+    "Lesiones/minutos según ESPN al generar; revisar parte y titulares antes del partido. Caducada al empezar: no apostar.",
+    "Su cuota justa ya queda <=1,50: si Winamax ofrece >1,50 con estas líneas, superaría la mínima justa; si ofrece menos, no cumple el objetivo >1,50."
+   ],
+   "back_to_back": [],
+   "players_checked": 11,
+   "excluded_injury": 2,
+   "leg_options": 16
+  },
+  {
+   "event": "Milwaukee Bucks @ Houston Rockets",
+   "away": "MIL",
+   "home": "HOU",
+   "start_time": "2026-12-17T01:30:00+00:00",
+   "status": "candidata_a_comprobar_en_winamax",
+   "legs": [
+    {
+     "player": "Jabari Smith Jr.",
+     "player_id": "4432639",
+     "team": "HOU",
+     "stat": "player_points",
+     "stat_label": "puntos",
+     "line": 8.5,
+     "threshold": 9,
+     "direction": "over",
+     "label_es": "al menos 9 puntos",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 10,
+      "sample": 10,
+      "pct": 1.0
+     },
+     "freq20": {
+      "hits": 19,
+      "sample": 20,
+      "pct": 0.95
+     },
+     "last_values": [
+      21,
+      13,
+      13,
+      17,
+      18,
+      14,
+      20,
+      17,
+      9,
+      17
+     ],
+     "mean20": 15.1,
+     "line_ratio": 0.598,
+     "minutes": {
+      "season": 32.7,
+      "last10": 31.7,
+      "last5": 32.4
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-15",
+     "prob": 0.8951
+    },
+    {
+     "player": "Fred VanVleet",
+     "player_id": "2991230",
+     "team": "HOU",
+     "stat": "player_assists",
+     "stat_label": "asistencias",
+     "line": 2.5,
+     "threshold": 3,
+     "direction": "over",
+     "label_es": "al menos 3 asistencias",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 10,
+      "sample": 10,
+      "pct": 1.0
+     },
+     "freq20": {
+      "hits": 19,
+      "sample": 20,
+      "pct": 0.95
+     },
+     "last_values": [
+      6,
+      6,
+      9,
+      4,
+      6,
+      3,
+      10,
+      8,
+      6,
+      7
+     ],
+     "mean20": 5.7,
+     "line_ratio": 0.531,
+     "minutes": {
+      "season": 29.8,
+      "last10": 29.3,
+      "last5": 28.4
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-13",
+     "prob": 0.8911
+    },
+    {
+     "player": "Tyler Herro",
+     "player_id": "4395725",
+     "team": "MIL",
+     "stat": "player_threes",
+     "stat_label": "triples",
+     "line": 0.5,
+     "threshold": 1,
+     "direction": "over",
+     "label_es": "al menos 1 triples",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 10,
+      "sample": 10,
+      "pct": 1.0
+     },
+     "freq20": {
+      "hits": 18,
+      "sample": 20,
+      "pct": 0.9
+     },
+     "last_values": [
+      7,
+      4,
+      3,
+      2,
+      2,
+      3,
+      4,
+      5,
+      3,
+      2
+     ],
+     "mean20": 2.9,
+     "line_ratio": 0.351,
+     "minutes": {
+      "season": 31.8,
+      "last10": 34.3,
+      "last5": 32.4
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-15",
+     "prob": 0.878
+    }
+   ],
+   "joint_probability": 0.6793,
+   "joint_product_reference": 0.7003,
+   "joint_range": [
+    0.6303,
+    0.7213
+   ],
+   "correlation_factor": 0.97,
+   "min_fair_odds": 1.47,
+   "target_odds": 1.5,
+   "winamax_odds": null,
+   "weakest_leg": {
+    "player": "Tyler Herro",
+    "team": "MIL",
+    "stat": "player_threes",
+    "line": 0.5,
+    "label_es": "al menos 1 triples",
+    "prob": 0.878
+   },
+   "warnings": [
+    "Correlación mismo partido: ritmo, paliza y minutos pueden tumbar varias patas a la vez; la conjunta ya lleva descuento y rango conservador, no es solo el producto.",
+    "Pata débil: Tyler Herro al menos 1 triples (88% conservador, 18/20 en últimos 20).",
+    "Cuota MyMatch Winamax no disponible en el feed: comprobar en Winamax; solo tendría sentido si ofrece >= 1,47 (cuota mínima justa) y >1,50, con estas líneas o el logro inferior,",
+    "Lesiones/minutos según ESPN al generar; revisar parte y titulares antes del partido. Caducada al empezar: no apostar.",
+    "Su cuota justa ya queda <=1,50: si Winamax ofrece >1,50 con estas líneas, superaría la mínima justa; si ofrece menos, no cumple el objetivo >1,50."
+   ],
+   "back_to_back": [],
+   "players_checked": 10,
+   "excluded_injury": 4,
+   "leg_options": 16
+  },
+  {
+   "event": "Los Angeles Lakers @ Minnesota Timberwolves",
+   "away": "LAL",
+   "home": "MIN",
+   "start_time": "2026-12-17T02:30:00+00:00",
+   "status": "candidata_a_comprobar_en_winamax",
+   "legs": [
+    {
+     "player": "Austin Reaves",
+     "player_id": "4066457",
+     "team": "LAL",
+     "stat": "player_points",
+     "stat_label": "puntos",
+     "line": 17.5,
+     "threshold": 18,
+     "direction": "over",
+     "label_es": "al menos 18 puntos",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 10,
+      "sample": 10,
+      "pct": 1.0
+     },
+     "freq20": {
+      "hits": 18,
+      "sample": 19,
+      "pct": 0.9474
+     },
+     "last_values": [
+      25,
+      43,
+      18,
+      21,
+      27,
+      18,
+      19,
+      26,
+      34,
+      31
+     ],
+     "mean20": 24.8,
+     "line_ratio": 0.725,
+     "minutes": {
+      "season": 36.1,
+      "last10": 36.1,
+      "last5": 37.6
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-15",
+     "prob": 0.8968
+    },
+    {
+     "player": "LaMelo Ball",
+     "player_id": "4432816",
+     "team": "MIN",
+     "stat": "player_points",
+     "stat_label": "puntos",
+     "line": 7.5,
+     "threshold": 8,
+     "direction": "over",
+     "label_es": "al menos 8 puntos",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 9,
+      "sample": 10,
+      "pct": 0.9
+     },
+     "freq20": {
+      "hits": 19,
+      "sample": 20,
+      "pct": 0.95
+     },
+     "last_values": [
+      24,
+      22,
+      19,
+      6,
+      18,
+      15,
+      12,
+      17,
+      19,
+      29
+     ],
+     "mean20": 17.9,
+     "line_ratio": 0.447,
+     "minutes": {
+      "season": 28.5,
+      "last10": 29.6,
+      "last5": 31.2
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-15",
+     "prob": 0.8823
+    },
+    {
+     "player": "Walker Kessler",
+     "player_id": "4433136",
+     "team": "LAL",
+     "stat": "player_rebounds",
+     "stat_label": "rebotes",
+     "line": 7.5,
+     "threshold": 8,
+     "direction": "over",
+     "label_es": "al menos 8 rebotes",
+     "freq5": {
+      "hits": 5,
+      "sample": 5,
+      "pct": 1.0
+     },
+     "freq10": {
+      "hits": 9,
+      "sample": 10,
+      "pct": 0.9
+     },
+     "freq20": {
+      "hits": 19,
+      "sample": 20,
+      "pct": 0.95
+     },
+     "last_values": [
+      11,
+      7,
+      12,
+      13,
+      16,
+      12,
+      10,
+      11,
+      12,
+      10
+     ],
+     "mean20": 11.8,
+     "line_ratio": 0.681,
+     "minutes": {
+      "season": 31.9,
+      "last10": 33.3,
+      "last5": 33.2
+     },
+     "injury_status": "sin parte ESPN",
+     "last_game_date": "2026-12-15",
+     "prob": 0.8823
+    }
+   ],
+   "joint_probability": 0.6772,
+   "joint_product_reference": 0.6981,
+   "joint_range": [
+    0.6283,
+    0.7191
+   ],
+   "correlation_factor": 0.97,
+   "min_fair_odds": 1.48,
+   "target_odds": 1.5,
+   "winamax_odds": null,
+   "weakest_leg": {
+    "player": "LaMelo Ball",
+    "team": "MIN",
+    "stat": "player_points",
+    "line": 7.5,
+    "label_es": "al menos 8 puntos",
+    "prob": 0.8823
+   },
+   "warnings": [
+    "Correlación mismo partido: ritmo, paliza y minutos pueden tumbar varias patas a la vez; la conjunta ya lleva descuento y rango conservador, no es solo el producto.",
+    "Pata débil: LaMelo Ball al menos 8 puntos (88% conservador, 19/20 en últimos 20).",
+    "Cuota MyMatch Winamax no disponible en el feed: comprobar en Winamax; solo tendría sentido si ofrece >= 1,48 (cuota mínima justa) y >1,50, con estas líneas o el logro inferior,",
+    "Lesiones/minutos según ESPN al generar; revisar parte y titulares antes del partido. Caducada al empezar: no apostar.",
+    "Su cuota justa ya queda <=1,50: si Winamax ofrece >1,50 con estas líneas, superaría la mínima justa; si ofrece menos, no cumple el objetivo >1,50."
+   ],
+   "back_to_back": [],
+   "players_checked": 13,
+   "excluded_injury": 2,
+   "leg_options": 21
+  }
+ ],
+ "games_without_candidate": [],
+ "warnings": []
+}

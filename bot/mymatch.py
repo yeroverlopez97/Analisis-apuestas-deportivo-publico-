@@ -1,0 +1,562 @@
+"""Combinadas MyMatch (mismo partido NBA, líneas bajas de logro).
+
+Estilo pedido el 2026-12-16: 3-5 patas del mismo partido, líneas bajas
+de puntos/rebotes (y asistencias/triples/PRA si los datos dan),
+porcentajes muy altos aunque la cuota sea baja, cuota total objetivo
+>1,50. Solo análisis: nunca coloca apuestas ni registra apuestas de
+nadie.
+
+Fuente: ESPN gratuito con caché diaria (marcador, medias, lesiones y
+gamelog). NO gasta OddsPapi y el feed no trae la cuota MyMatch de
+Winamax, así que nunca se inventa: cada candidata lleva su cuota
+mínima justa (1 / probabilidad conjunta conservadora) y solo tendría
+sentido si Winamax ofrece >= esa cuota y >1,50, comprobado a mano en
+Winamax con las líneas exactas (o el logro inmediatamente inferior).
+
+Método honesto:
+- Una pata solo entra si en sus últimos 20 partidos superó la línea
+  >=85 % y en los últimos 10 >=80 % (muestra >=18), con minutos de
+  temporada y recientes de rotación principal y sin parte de lesión
+  ESPN (Out/Day-To-Day/Doubtful/Questionable fuera).
+- La probabilidad individual no es la frecuencia bruta: se suaviza
+  con un prior Beta hacia el 80 % (una racha 20/20 no es un 100 %,
+  sale ~93 %) mezclando ventana 20 (65 %) y ventana 10 (35 %), con
+  penalización si los minutos recientes caen frente a la temporada.
+- La conjunta no es solo el producto: el producto va como referencia
+  y la probabilidad conjunta conservadora lo descuenta por la
+  correlación del mismo partido (ritmo, paliza y minutos mueven
+  varias patas a la vez), con un rango conservador y la pata débil
+  señalada. Combinar multiplica también el margen de la casa.
+"""
+from __future__ import annotations
+
+import json
+import unicodedata
+from collections import Counter
+from dataclasses import dataclass, field
+from datetime import datetime, time, timedelta, timezone
+from itertools import combinations
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+CANARY = ZoneInfo("Atlantic/Canary")
+
+# Estadística -> (etiqueta, logro mínimo con sentido, logro/media20 mínimo)
+STAT_DEFS = {
+    "player_points": ("puntos", 8, 0.40),
+    "player_rebounds": ("rebotes", 4, 0.45),
+    "player_assists": ("asistencias", 3, 0.40),
+    "player_threes": ("triples", 1, 0.35),
+    "player_points_rebounds_assists": (
+        "puntos+rebotes+asistencias", 15, 0.45),
+}
+
+INJURY_EXCLUDE = {"out", "day-to-day", "doubtful", "questionable"}
+
+METHOD_NOTE = (
+    "Patas del mismo partido con líneas bajas de logro: frecuencia "
+    ">=85% en últimos 20 y >=80% en últimos 10 (ESPN, caché diaria, "
+    "sin gasto OddsPapi), sin parte de lesión ESPN y con minutos de "
+    "rotación. Probabilidad de cada pata suavizada (prior Beta hacia "
+    "80%, mezcla 20/10), no la frecuencia bruta. Conjunta = producto "
+    "como referencia, descontado por correlación del mismo partido; "
+    "cuota mínima justa = 1/probabilidad conjunta conservadora."
+)
+RISK_NOTE = (
+    "Riesgo: la frecuencia pasada no garantiza nada (rival, paliza, "
+    "faltas, rol y minutos mueven varias patas a la vez) y combinar "
+    "multiplica el margen de la casa. La cuota MyMatch de Winamax no "
+    "viene en el feed y no se inventa: comprobarla en Winamax y solo "
+    "tendría sentido si ofrece >= la cuota mínima justa y >1,50 con "
+    "estas líneas exactas o el logro inferior. Si Winamax solo trae "
+    "un logro superior, esta candidata ya no vale tal cual. Análisis, "
+    "no apuesta colocada ni recomendación automática."
+)
+
+
+@dataclass
+class MyMatchConfig:
+    min_freq20: float = 0.85
+    min_freq10: float = 0.80
+    min_freq5: float = 0.60
+    min_sample: int = 18
+    min_minutes_season: float = 20.0
+    min_minutes_recent10: float = 18.0
+    max_players_per_team: int = 8
+    min_legs: int = 3
+    max_legs: int = 5
+    target_odds: float = 1.50
+    # Conjunta conservadora objetivo: 1/0,67 ~= 1,49-1,50 de cuota justa.
+    target_joint: float = 0.67
+
+    @classmethod
+    def from_dict(cls, raw: dict | None) -> "MyMatchConfig":
+        cfg = cls()
+        if isinstance(raw, dict):
+            for key in cfg.__dataclass_fields__:
+                if key in raw and isinstance(raw[key], (int, float)):
+                    setattr(cfg, key, type(getattr(cfg, key))(raw[key]))
+        return cfg
+
+
+def normalize_name(name: str) -> str:
+    text = unicodedata.normalize("NFKD", name or "")
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    return " ".join(text.lower().replace(".", " ").replace("-", " ")
+                    .replace("'", "").split())
+
+
+def window_canary(now: datetime) -> tuple[datetime, datetime]:
+    """Ventana hoy/madrugada: hoy 00:00 Canary -> mañana 07:00 Canary."""
+    local = now.astimezone(CANARY)
+    start = datetime.combine(local.date(), time.min, tzinfo=CANARY)
+    end = datetime.combine(local.date() + timedelta(days=1),
+                           time(7, 0), tzinfo=CANARY)
+    return start, end
+
+
+def conservative_probability(hits5: int, sample5: int,
+                             hits10: int, sample10: int,
+                             hits20: int, sample20: int,
+                             minutes_season: float | None = None,
+                             minutes_recent10: float | None = None) -> float:
+    """Frecuencia suavizada: 20/20 no es 100%, 17/20 no es 85% pelado."""
+    smooth20 = (hits20 + 8.0) / (sample20 + 10.0)   # prior Beta(8,2)
+    smooth10 = (hits10 + 4.0) / (sample10 + 5.0)    # prior Beta(4,1)
+    prob = 0.65 * smooth20 + 0.35 * smooth10
+    if sample5 and hits5 / sample5 < 0.80:
+        prob -= 0.01  # forma muy reciente floja, además de las ventanas
+    if minutes_season and minutes_recent10 is not None:
+        drop = max(0.0, (minutes_season - minutes_recent10)
+                   / minutes_season)
+        prob -= min(0.04, drop * 0.15)
+    return max(0.50, min(0.95, prob))
+
+
+def joint_estimate(probs: list[float]) -> dict:
+    """Producto de referencia + descuento por correlación mismo partido."""
+    product = 1.0
+    for p in probs:
+        product *= p
+    n = len(probs)
+    factor = 1.0 - 0.015 * (n - 1)  # 3 patas: x0,97 · 5 patas: x0,94
+    joint = product * factor
+    low = product * 0.90
+    high = min(min(probs) if probs else 1.0, product * 1.03)
+    return {
+        "joint_probability": round(joint, 4),
+        "joint_product_reference": round(product, 4),
+        "joint_range": [round(low, 4), round(max(low, high), 4)],
+        "correlation_factor": round(factor, 4),
+        "min_fair_odds": round(1.0 / joint, 2) if joint else None,
+    }
+
+
+def _freq(values: list[float], line: float, window: int) -> dict:
+    recent = values[-window:]
+    hits = sum(1 for v in recent if v > line)
+    return {"hits": hits, "sample": len(recent),
+            "pct": round(hits / len(recent), 4) if recent else None}
+
+
+def leg_options(player: dict, games: list[dict],
+                injury_status: str | None,
+                cfg: MyMatchConfig) -> list[dict]:
+    """Opciones de pata de un jugador (varios logros por estadística).
+
+    Por estadística se ofrecen los logros más altos que cumplen los
+    umbrales de frecuencia en los niveles 95/90/85% de últimos 20,
+    para que la combinada pueda elegir entre línea más baja y segura
+    o algo más alta; nunca un logro trivial frente a su media.
+    """
+    if injury_status and injury_status.strip().lower() in INJURY_EXCLUDE:
+        return []
+    played = [g for g in games if g.get("minutes") is not None]
+    if len(played) < cfg.min_sample:
+        return []
+    recent10 = played[-10:]
+    minutes_recent10 = sum(g["minutes"] for g in recent10) / len(recent10)
+    minutes_recent5 = (sum(g["minutes"] for g in played[-5:])
+                       / len(played[-5:]))
+    if minutes_recent10 < cfg.min_minutes_recent10:
+        return []
+    last_date = str(played[-1].get("date") or "")[:10]
+    options: list[dict] = []
+    for stat, (label, min_threshold, min_ratio) in STAT_DEFS.items():
+        values = [g[stat] for g in played if g.get(stat) is not None]
+        if len(values) < cfg.min_sample:
+            continue
+        mean20 = sum(values[-20:]) / len(values[-20:])
+        if mean20 <= 0:
+            continue
+        by_tier: dict[float, dict] = {}
+        max_threshold = int(max(values[-20:])) + 1
+        for threshold in range(min_threshold, max_threshold + 1):
+            if threshold < min_ratio * mean20:
+                continue
+            line = threshold - 0.5
+            f5 = _freq(values, line, 5)
+            f10 = _freq(values, line, 10)
+            f20 = _freq(values, line, 20)
+            if (f20["pct"] < cfg.min_freq20 or f10["pct"] < cfg.min_freq10
+                    or f5["pct"] < cfg.min_freq5):
+                continue
+            prob = conservative_probability(
+                f5["hits"], f5["sample"], f10["hits"], f10["sample"],
+                f20["hits"], f20["sample"],
+                minutes_season=player.get("minutes"),
+                minutes_recent10=minutes_recent10)
+            # Margen frágil: muchos partidos justo en el logro (p. ej.
+            # 5 rebotes exactos) hacen la frecuencia más optimista de
+            # lo que parece; penaliza antes de vender la probabilidad.
+            exact_share = (sum(1 for v in values[-20:] if v == threshold)
+                           / len(values[-20:]))
+            prob -= min(0.03, exact_share * 0.12)
+            if mean20 < threshold * 1.15:
+                prob -= 0.01
+            if prob < 0.80:
+                continue
+            leg = {
+                "player": player.get("player"),
+                "player_id": player.get("player_id"),
+                "team": player.get("team"),
+                "stat": stat,
+                "stat_label": label,
+                "line": line,
+                "threshold": threshold,
+                "direction": "over",
+                "label_es": f"al menos {threshold} {label}",
+                "freq5": f5, "freq10": f10, "freq20": f20,
+                "last_values": [int(v) if float(v).is_integer() else v
+                                for v in values[-10:]],
+                "mean20": round(mean20, 1),
+                "line_ratio": round(threshold / mean20, 3),
+                "minutes": {
+                    "season": player.get("minutes"),
+                    "last10": round(minutes_recent10, 1),
+                    "last5": round(minutes_recent5, 1),
+                },
+                "injury_status": injury_status or "sin parte ESPN",
+                "last_game_date": last_date or None,
+                "prob": round(prob, 4),
+            }
+            for tier in (0.95, 0.90, cfg.min_freq20):
+                if f20["pct"] >= tier:
+                    by_tier[tier] = leg  # el logro más alto de cada nivel
+        options.extend(by_tier.values())
+    # Como mucho 3 opciones por jugador en el pool de la combinada:
+    # las de mejor probabilidad con línea con más sentido.
+    options.sort(key=lambda l: (l["prob"] + 0.03 * min(1.0, l["line_ratio"])),
+                 reverse=True)
+    seen, kept = set(), []
+    for leg in options:
+        key = (leg["stat"], leg["threshold"])
+        if key in seen:
+            continue
+        seen.add(key)
+        kept.append(leg)
+        if len(kept) >= 3:
+            break
+    return kept
+
+
+def _combo_score(legs: list[dict], joint: float, cfg: MyMatchConfig) -> float:
+    if joint <= cfg.target_joint + 0.01:
+        score = joint
+    else:  # demasiado segura para la cuota objetivo >1,50: penaliza
+        score = cfg.target_joint + 0.01 - (joint - cfg.target_joint - 0.01) * 1.5
+    score += 0.015 * (len(legs) - 3)  # estilo 4-5 patas más bajas
+    score += 0.01 * (sum(min(1.0, l["line_ratio"]) for l in legs) / len(legs))
+    weakest = min(l["prob"] for l in legs)
+    score += 0.10 * weakest  # sin pata débil aunque la conjunta empate
+    if weakest < 0.88:
+        score -= (0.88 - weakest) * 0.50
+    teams = Counter(l["team"] for l in legs)
+    score -= 0.004 * sum(c * (c - 1) // 2 for c in teams.values())
+    stats = Counter(l["stat"] for l in legs)
+    score -= 0.003 * sum(c * (c - 1) // 2 for c in stats.values())
+    score -= 0.005 * stats.get("player_threes", 0)  # depende de intentar
+    # Estilo principal puntos/rebotes; PRA/asistencias solo si aportan.
+    score -= 0.006 * stats.get("player_points_rebounds_assists", 0)
+    score -= 0.002 * stats.get("player_assists", 0)
+    return score
+
+
+def build_candidate(game: dict, pool: list[dict],
+                    cfg: MyMatchConfig) -> dict | None:
+    """Mejor combinada 3-5 patas del partido, o None si no da el nivel."""
+    teams = {game["away"]["team"], game["home"]["team"]}
+    # Pool acotado y equilibrado por equipo para enumerar sin explotar.
+    bounded: list[dict] = []
+    for team in teams:
+        legs = sorted((l for l in pool if l["team"] == team),
+                      key=lambda l: l["prob"], reverse=True)[:9]
+        bounded.extend(legs)
+    best: tuple[float, list[dict], dict] | None = None
+    for size in range(cfg.min_legs, cfg.max_legs + 1):
+        for legs in combinations(bounded, size):
+            if len({l["player_id"] or l["player"] for l in legs}) < size:
+                continue  # una pata por jugador
+            team_counts = Counter(l["team"] for l in legs)
+            if set(team_counts) != teams:
+                continue  # al menos una pata de cada equipo
+            if max(team_counts.values()) > (3 if size == 5 else size - 1):
+                continue
+            stats = Counter(l["stat"] for l in legs)
+            if stats.get("player_threes", 0) > 1:
+                continue
+            points_like = (stats.get("player_points", 0)
+                           + stats.get("player_points_rebounds_assists", 0))
+            if points_like > 3:
+                continue
+            estimate = joint_estimate([l["prob"] for l in legs])
+            score = _combo_score(list(legs),
+                                 estimate["joint_probability"], cfg)
+            if best is None or score > best[0]:
+                best = (score, list(legs), estimate)
+    if best is None:
+        return None
+    _, legs, estimate = best
+    legs.sort(key=lambda l: l["prob"], reverse=True)
+    weakest = min(legs, key=lambda l: l["prob"])
+    warnings = [
+        "Correlación mismo partido: ritmo, paliza y minutos pueden "
+        "tumbar varias patas a la vez; la conjunta ya lleva descuento "
+        "y rango conservador, no es solo el producto.",
+        f"Pata débil: {weakest['player']} {weakest['label_es']} "
+        f"({weakest['prob']:.0%} conservador, "
+        f"{weakest['freq20']['hits']}/{weakest['freq20']['sample']} "
+        "en últimos 20).",
+        "Cuota MyMatch Winamax no disponible en el feed: comprobar en "
+        f"Winamax; solo tendría sentido si ofrece >= "
+        f"{estimate['min_fair_odds']:.2f} (cuota mínima justa) y "
+        f">{cfg.target_odds:.2f}, con estas líneas o el logro inferior."
+        .replace(".", ","),
+        "Lesiones/minutos según ESPN al generar; revisar parte y "
+        "titulares antes del partido. Caducada al empezar: no apostar.",
+    ]
+    if estimate["min_fair_odds"] <= cfg.target_odds:
+        warnings.append(
+            "Su cuota justa ya queda <=1,50: si Winamax ofrece >1,50 "
+            "con estas líneas, superaría la mínima justa; si ofrece "
+            "menos, no cumple el objetivo >1,50.")
+    return {
+        "event": (f"{game['away'].get('team_name') or game['away']['team']} @ "
+                  f"{game['home'].get('team_name') or game['home']['team']}"),
+        "away": game["away"]["team"], "home": game["home"]["team"],
+        "start_time": game["start_utc"],
+        "status": "candidata_a_comprobar_en_winamax",
+        "legs": legs,
+        **estimate,
+        "target_odds": cfg.target_odds,
+        "winamax_odds": None,
+        "weakest_leg": {
+            "player": weakest["player"], "team": weakest["team"],
+            "stat": weakest["stat"], "line": weakest["line"],
+            "label_es": weakest["label_es"], "prob": weakest["prob"],
+        },
+        "warnings": warnings,
+    }
+
+
+def generate(espn, now: datetime | None = None,
+             cfg: MyMatchConfig | None = None) -> dict:
+    """Candidatas reales de la ventana hoy/madrugada, solo ESPN."""
+    cfg = cfg or MyMatchConfig()
+    now = now or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    start, end = window_canary(now)
+    games_by_id: dict[str, dict] = {}
+    day = start.date() - timedelta(days=1)
+    while day <= end.date():
+        for game in espn.scoreboard(day):
+            if game.get("game_id"):
+                games_by_id[str(game["game_id"])] = game
+        day += timedelta(days=1)
+    games = []
+    for game in games_by_id.values():
+        try:
+            starts = datetime.fromisoformat(
+                str(game.get("start_utc")).replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if (start <= starts.astimezone(CANARY) < end and starts > now
+                and game.get("state") in (None, "pre")):
+            game = dict(game)
+            game["start_utc"] = starts.astimezone(timezone.utc).isoformat()
+            games.append(game)
+    games.sort(key=lambda g: g["start_utc"])
+
+    players = espn.player_per_game_stats(limit=1000, qualified=False)
+    injuries = {normalize_name(r["player"]): r.get("status")
+                for r in espn.injuries() if r.get("player")}
+    candidates, without, global_warnings = [], [], []
+    for game in games:
+        pool: list[dict] = []
+        checked = excluded_injury = 0
+        for side in ("away", "home"):
+            team = game[side]["team"]
+            roster = [p for p in players if p.get("team") == team
+                      and (p.get("minutes") or 0) >= cfg.min_minutes_season
+                      and (p.get("games") or 0) >= 15
+                      and p.get("player_id")]
+            roster.sort(key=lambda p: p["minutes"], reverse=True)
+            kept = []
+            for player in roster:
+                status = injuries.get(normalize_name(player["player"]))
+                if status and status.strip().lower() in INJURY_EXCLUDE:
+                    excluded_injury += 1
+                    continue
+                kept.append((player, status))
+                if len(kept) >= cfg.max_players_per_team:
+                    break
+            for player, status in kept:
+                checked += 1
+                try:
+                    log = espn.player_gamelog(player["player_id"])
+                except Exception as exc:  # un jugador no tumba la jornada
+                    global_warnings.append(
+                        f"Sin gamelog ESPN de {player['player']}: {exc}")
+                    continue
+                # Sin jugar hace >10 días y sin parte: no fiarse.
+                last = str(log[-1].get("date") or "")[:10] if log else ""
+                try:
+                    last_day = datetime.fromisoformat(last).date()
+                    if (now.date() - last_day).days > 10:
+                        global_warnings.append(
+                            f"{player['player']} excluido: último partido "
+                            f"ESPN {last}, hace >10 días.")
+                        continue
+                except ValueError:
+                    pass
+                pool.extend(leg_options(player, log, status, cfg))
+        candidate = build_candidate(game, pool, cfg)
+        if candidate:
+            # Back-to-back: equipo que jugó en las 36 h previas según
+            # el marcador ESPN ya consultado (minutos/cansancio).
+            starts = datetime.fromisoformat(game["start_utc"])
+            b2b = []
+            for side in ("away", "home"):
+                team = game[side]["team"]
+                for other in games_by_id.values():
+                    if str(other.get("game_id")) == str(game.get("game_id")):
+                        continue
+                    if team not in (other["away"]["team"],
+                                    other["home"]["team"]):
+                        continue
+                    try:
+                        other_start = datetime.fromisoformat(
+                            str(other.get("start_utc")).replace(
+                                "Z", "+00:00"))
+                    except ValueError:
+                        continue
+                    if starts - timedelta(hours=36) <= other_start < starts:
+                        b2b.append(team)
+                        break
+            candidate["back_to_back"] = b2b
+            if b2b:
+                candidate["warnings"].append(
+                    "Back-to-back según ESPN: " + ", ".join(b2b)
+                    + " jugó en las 36 h previas; minutos y piernas "
+                    "pueden bajar, revisar rotación.")
+
+            candidate["players_checked"] = checked
+            candidate["excluded_injury"] = excluded_injury
+            candidate["leg_options"] = len(pool)
+            candidates.append(candidate)
+        else:
+            without.append({
+                "event": (f"{game['away'].get('team_name')} @ "
+                          f"{game['home'].get('team_name')}"),
+                "start_time": game["start_utc"],
+                "reason": (f"sin combinada 3-5 al nivel exigido "
+                           f"({len(pool)} opciones de pata >=85% en 20 y "
+                           f">=80% en 10 entre {checked} jugadores "
+                           "revisados); no se fuerza"),
+            })
+    candidates.sort(key=lambda c: (c["start_time"],
+                                   -c["joint_probability"]))
+    return {
+        "generated_at": now.astimezone(timezone.utc).isoformat(),
+        "generated_at_canary": now.astimezone(CANARY).isoformat(),
+        "window": {"start": start.isoformat(), "end": end.isoformat(),
+                   "timezone": "Atlantic/Canary",
+                   "note": "hoy 00:00 a mañana 07:00 hora canaria; "
+                           "solo partidos sin empezar"},
+        "source": "ESPN gratuito (caché diaria); sin gasto OddsPapi",
+        "method_note": METHOD_NOTE,
+        "risk_note": RISK_NOTE,
+        "odds_note": ("Cuota MyMatch Winamax no viene en el feed: no se "
+                      "inventa. Comprobar en Winamax; solo si ofrece "
+                      ">= cuota mínima justa y >1,50."),
+        "config": {
+            "min_freq20": cfg.min_freq20, "min_freq10": cfg.min_freq10,
+            "min_sample": cfg.min_sample,
+            "min_minutes_season": cfg.min_minutes_season,
+            "legs": [cfg.min_legs, cfg.max_legs],
+            "target_odds": cfg.target_odds,
+        },
+        "games_considered": len(games),
+        "candidates": candidates,
+        "games_without_candidate": without,
+        "warnings": global_warnings,
+    }
+
+
+def export_mymatch(payload: dict, path: str | Path) -> Path:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=1),
+                    encoding="utf-8")
+    return path
+
+
+def _fmt(value: float, decimals: int = 2) -> str:
+    return f"{value:.{decimals}f}".replace(".", ",")
+
+
+def _pct_es(value: float) -> str:
+    return f"{value:.1%}".replace(".", ",")
+
+
+def format_mymatch_es(payload: dict) -> str:
+    lines = [
+        "Combinadas MyMatch (mismo partido NBA, líneas bajas) — "
+        "solo análisis, sin cuota Winamax en el feed",
+        f"Generado: {payload['generated_at_canary'][:16].replace('T', ' ')} "
+        f"Canarias · ventana {payload['window']['start'][:16]} a "
+        f"{payload['window']['end'][:16]} · ESPN sin gasto OddsPapi",
+        payload["method_note"],
+        payload["risk_note"],
+        f"Partidos en ventana: {payload['games_considered']} · "
+        f"candidatas: {len(payload['candidates'])}",
+    ]
+    for cand in payload["candidates"]:
+        start = datetime.fromisoformat(
+            cand["start_time"]).astimezone(CANARY)
+        lines.append(
+            f"\n{cand['event']} · {start:%d/%m %H:%M} Canarias · "
+            f"{len(cand['legs'])} patas · conjunta conservadora "
+            f"{_pct_es(cand['joint_probability'])} (rango "
+            f"{_pct_es(cand['joint_range'][0])}-"
+            f"{_pct_es(cand['joint_range'][1])}, producto "
+            f"{_pct_es(cand['joint_product_reference'])}) · "
+            f"cuota mínima justa {_fmt(cand['min_fair_odds'])} · "
+            "objetivo >1,50 en Winamax (comprobar, no viene en el feed)")
+        for leg in cand["legs"]:
+            lines.append(
+                f"  - {leg['player']} ({leg['team']}): {leg['label_es']} "
+                f"[más de {_fmt(leg['line'], 1)}] · "
+                f"{leg['freq5']['hits']}/{leg['freq5']['sample']} · "
+                f"{leg['freq10']['hits']}/{leg['freq10']['sample']} · "
+                f"{leg['freq20']['hits']}/{leg['freq20']['sample']} "
+                f"(5/10/20) · prob. conservadora {_pct_es(leg['prob'])} · "
+                f"{_fmt(leg['minutes']['last10'], 1)} min últ.10 · "
+                f"{leg['injury_status']} · últimos 10: "
+                + "-".join(str(v) for v in leg["last_values"]))
+        lines += [f"  Aviso: {w}" for w in cand["warnings"]]
+    for game in payload["games_without_candidate"]:
+        lines.append(f"\nSin candidata: {game['event']} — {game['reason']}")
+    lines += [f"Aviso: {w}" for w in payload["warnings"]]
+    return "\n".join(lines)
