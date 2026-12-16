@@ -65,7 +65,10 @@ coordina, decide con el usuario y no da nada por hecho sin verificar.
   investigación. No se crea otra sesión paralela.
 - Por cambio: calidad/UX + producto verifican; riesgo revisa si
   se publica o comparte.
-- Salud rápida sin red ni gasto: `python3 main.py --health`.
+- Salud rápida sin red ni gasto: `python3 main.py --health`
+  (incluye semáforo de presupuesto OddsPapi por hueco del mes).
+- Guardarraíles de coste/bankroll en unidades, KPIs y checklist
+  semanal: `docs/operaciones-calidad.md`.
 
 ## Reutilizable
 La misma estructura sirve para otros proyectos cambiando el objeto:

@@ -28,25 +28,32 @@ Este repo privado (`usuario/analisis-apuestas-deportivas`) guarda el
 
 # Bot de análisis deportivo — prototipo de solo alertas
 
-Prototipo para el usuario: vigila cuotas de las **cinco grandes ligas de fútbol**
-(LaLiga, Premier League, Bundesliga, Serie A y Ligue 1) y la **NBA**, en
-**prepartido y en directo**, y avisa cuando una cuota parece tener valor
-frente a la referencia de mercado.
+Sistema para el usuario: vigila cuotas de las **cinco grandes ligas de fútbol**
+(LaLiga, Premier League, Bundesliga, Serie A y Ligue 1) y la **NBA** en
+**prepartido** (el plan gratuito de OddsPapi no incluye el directo: ver
+«Limitaciones») y avisa cuando una cuota parece tener valor frente a la
+referencia de mercado, con el respaldo estadístico visible.
 
 **Lo que NO hace:** no coloca apuestas automáticamente, no se registra en
 ningún servicio, no gasta dinero y no promete ganancias. Solo alerta y
 registra, para medir si las señales tienen ventaja real antes de arriesgar
 un euro.
 
-Decisiones ya tomadas por el usuario (2026-12-13):
+Decisiones vigentes (2026-12-13, actualizadas el 2026-12-16):
 
-- Modo **solo alertas**, arranque a **coste cero**.
+- Modo **solo alertas**, a **coste cero**; nunca coloca apuestas.
 - Competiciones: las cinco grandes ligas + NBA.
-- **Prepartido y también directos.**
-- Casas a vigilar: **Winamax** (principal), **DAZN Bet** y **YoSports**,
-  en sus versiones españolas **.es**.
-- **Alertas por Telegram** (bot creado; pendiente guardar token de forma
-  segura y configurar `chat_id`; ver abajo).
+- **Prepartido conectado**; el directo era objetivo inicial pero el plan
+  gratuito no lo incluye, así que no está cubierto.
+- Casa vigilada: **solo Winamax ES** (decisión del 2026-12-16; DAZN Bet,
+  YoSports y bet365 no se vigilan, ni en modo sombra). Pinnacle y
+  Polymarket son solo referencias de precio.
+- **Alertas por el chat de Muse**: Telegram sigue sin conectar (el token
+  guardado fue rechazado repetidamente); no darlo por conectado ni pedir
+  que se repita el pegado sin una vía nueva.
+- Escaneos programados en Muse (fuera de este repo): mañana y noche, más
+  el domingo por la tarde, en hora canaria; cada uno cierra resultados y
+  cuenta si las alertas entraron o fallaron.
 
 ## Ejecutarlo hoy, sin clave ni registro
 
@@ -139,7 +146,9 @@ python3 main.py --player-hit-rate "Luka Doncic" --stat pra --line 45.5
 
 ## Alertas por Telegram
 
-Canal decidido: Telegram. El notificador (`bot/telegram.py`, solo stdlib)
+Canal intentado: Telegram, **todavía sin conectar** (token rechazado
+repetidamente por la vía segura; las alertas van por el chat de Muse).
+El notificador (`bot/telegram.py`, solo stdlib)
 envía cada alerta en español con competición, partido, mercado, casa,
 cuota, probabilidad estimada, EV, cuota justa, fase (prepartido o directo
 con minuto/marcador si aplica) y hora en **Atlantic/Canary**.
@@ -150,8 +159,9 @@ hoy con `python3 main.py --demo`.
 
 ### Crear el bot y obtener el chat_id (lo hace el usuario)
 
-Nadie ha creado ninguna cuenta de Telegram para este prototipo. Cuando
-quieras activarlo:
+El bot de Telegram existe, pero la conexión no quedó activada. No repetir
+el pegado del token sin una vía nueva; estos pasos quedan como referencia
+histórica de cómo se creó:
 
 1. En Telegram, habla con **@BotFather** y envía `/newbot`. Te pedirá un
    nombre y un usuario terminado en `bot` (p. ej. `alertas_deportivas_bot`).
@@ -391,7 +401,8 @@ buena apuesta. Filtros configurables en `config.json`
 (sección `combinadas`). En el escaneo de alertas (`--scan`) la
 misma lógica se reutiliza sin gastar peticiones extra: la mejor
 combinada, solo si es ALERTA con el criterio de precisión (patas
-sólidas por sí solas y EV combinado sobre el umbral), entra como una
+sólidas y con doble confirmación por sí solas y EV combinado sobre
+el umbral), entra como una
 alerta registrada más (identificada como «Combinada doble», una
 por escaneo), sin cambiar el contrato de aviso de los escaneos
 programados.
@@ -437,8 +448,14 @@ EV bruto. Reglas (configurables en `config.json` → `precision`):
   la etiqueta de referencia ahora incluye los pesos, sin cambios
   de formato que rompan el panel.
 - **Combinada doble**: ALERTA solo si cada pata tiene valor por sí
-  sola (EV individual ≥ 0) además del EV combinado sobre el
-  umbral; una pata floja no se rescata combinando.
+  sola (EV individual ≥ +1 %) y EV combinado ≥ +4 %, y además cada
+  pata pasa la misma doble confirmación que en solitario (Pinnacle
+  y Polymarket de acuerdo, partido no inminente, sin veto del
+  modelo de goles; auditoría 2026-12-16). Una pata bloqueada en
+  solitario no se rescata combinando: la combinada baja a «cerca»
+  con el motivo por pata. La cuota corta por pata no bloquea,
+  porque juntar dos patas probables hasta superar 1,50 es justo
+  el sentido de la combinada.
 
 En `--scan` solo entran como alertas registradas las que pasan la
 doble confirmación; el resto no se avisa. Esto reduce el número
@@ -478,7 +495,7 @@ fase, sin conectar nada a las alertas:
 - `bot/football_model.py`: núcleo puro Poisson + corrección
   Dixon-Coles. Desde los goles esperados de cada equipo produce
   una matriz de marcadores coherente y las probabilidades de 1X2,
-  totales ,5, ambos marcan y hándicap asiático ,5. **En sombra**:
+  totales con línea ,5, ambos marcan y hándicap asiático ,5. **En sombra**:
   no cambia clasificaciones ni umbrales hasta tener datos de
   resultados/forma y calibración que lo respalden. No promete
   valor.
@@ -588,6 +605,11 @@ bot-analisis-deportivo/
 │   ├── hit_rate.py    # frecuencia últimos 5/10/20 (gamelog ESPN)
 │   ├── player_props.py # mercados de jugador NBA: proyección + EV
 │   ├── precision.py   # doble confirmación, confianza y ranking de picks
+│   ├── estudio.py     # modo estudio: informe ordenado por calidad
+│   ├── nba_close.py   # cierre automático de alertas/evaluaciones NBA
+│   ├── panel_sync.py  # exportación de alertas al panel (JSON)
+│   ├── performance.py # rendimiento: cobertura, calibración, CLV honesto
+│   ├── health.py      # salud sin red ni gasto + semáforo de presupuesto
 │   ├── storage.py     # alertas + registro completo de evaluaciones (SQLite)
 │   └── config.py      # carga de config y clave desde entorno
 ├── tests/             # tests con unittest (sin red), incl. test_player_props.py
@@ -604,19 +626,22 @@ bot-analisis-deportivo/
   cuotas no siempre los trae.
 - Mercados reales más allá de `h2h` y cliente de odds-api.io: pendientes
   de clave/plan y de decisión del usuario.
-- Bot de Telegram creado; falta guardar el token de forma segura,
-  darle a Iniciar y configurar el `chat_id` para envíos reales.
-- OddsPapi conectado y escaneo real funcionando; directo no incluido
-  en gratis (403) y props de Winamax ES irregulares/sin confirmar.
+- Telegram sin conectar (token rechazado repetidamente): las alertas van
+  por el chat de Muse; no pedir repetir el pegado sin una vía nueva.
+- OddsPapi conectado y escaneo real funcionando en prepartido; directo no
+  incluido en gratis (403) y props de Winamax ES irregulares según el
+  partido (puntos/asistencias/PRA pueden venir a cero en el feed).
 - PDF de lesiones NBA localizado pero sin parsear.
-- Sin programación automática (cron) por ahora: cada ronda se lanza a mano.
+- La programación (escaneos mañana/noche/domingo, hora canaria) vive en
+  Muse, no en este repo: clonar el repo no programa nada.
 
 ## Juego responsable
 
 Esto es una herramienta de análisis, no una garantía de beneficio: la
 probabilidad «justa» es una estimación y puede estar equivocada. Si algún
 día se apuesta, solo en operadores con licencia en España, con bankroll
-separado, stakes pequeños (1–2 %) y límites de pérdida. +18.
+separado, stakes pequeños según el plan en unidades y límites de pérdida
+diarios y semanales (ver `docs/operaciones-calidad.md`). +18.
 
 ## Sincronización de alertas con el panel (2026-12-14)
 
@@ -753,4 +778,4 @@ si fueran de Winamax.
 
 ## Departamentos
 
-Estructura de empresa por agentes (matemáticas, datos, calidad/erratas y UX, económico, riesgo, producto y operaciones): ver `docs/departamentos.md`.
+Estructura de empresa por agentes (matemáticas, datos, calidad/erratas y UX, económico, riesgo, producto y operaciones): ver `docs/departamentos.md`. Guardarraíles de coste/bankroll (en unidades, sin cantidades personales), KPIs y checklist semanal: ver `docs/operaciones-calidad.md`.

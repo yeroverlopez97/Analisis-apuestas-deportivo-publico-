@@ -2,7 +2,7 @@
   "mode": "alerts_only",
   "auto_betting": false,
   "timing": "pre_match_and_live",
-  "timing_note": "Decidido por el usuario el 2026-12-13: vigilar prepartido y también directos.",
+  "timing_note": "Objetivo inicial (2026-12-13): prepartido y directos. Operación conectada real: solo prepartido vía OddsPapi (el plan gratuito devuelve 403 en partidos empezados); el directo NO está cubierto. Este campo describe el camino histórico The Odds API, no el escaneo conectado.",
   "live": {
     "enabled": true,
     "poll_interval_seconds": 300,
@@ -20,7 +20,7 @@
     }
   },
   "alert_channel": "telegram",
-  "alert_channel_note": "Decidido por el usuario el 2026-12-13: alertas por Telegram. Sin token/chat_id funciona en dry-run por consola.",
+  "alert_channel_note": "Telegram se intentó y sigue SIN conectar (token rechazado repetidamente por la vía segura); las alertas reales van por el chat de Muse. Sin token/chat_id el notificador funciona en dry-run por consola. No pedir repetir el pegado sin una vía nueva.",
   "telegram": {
     "enabled": true,
     "token_env": "TELEGRAM_BOT_TOKEN",
@@ -30,7 +30,7 @@
   },
   "ev_threshold": 0.03,
   "precision": {
-    "note": "Pedido por el usuario el 2026-12-13: las alertas no terminaban de ser precisas. ALERTA exige doble confirmacion (bot/precision.py): partido con referencias sharp de acuerdo; prop NBA con modelo Y frecuencia reciente que supere la cuota con margen. Sin confirmacion baja a cerca/observacion. Ranking por calidad (EV capado), no EV bruto. Sesion departamento 2026-12-14 (bajo riesgo, reversible): partido solo ALERTA con doble referencia; props EV conservador >=+5% y <=+15%, margen frecuencia +8pp, muestra >=18, brecha modelo-frecuencia <=15pp, prior Beta(5,5), cuota <=2,20, minutos >=20, Day-To-Day/Questionable nunca ALERTA; combinada patas >=+1% y EV combinado >=+4%.",
+    "note": "Pedido por el usuario el 2026-12-13: las alertas no terminaban de ser precisas. ALERTA exige doble confirmacion (bot/precision.py): partido con referencias sharp de acuerdo; prop NBA con modelo Y frecuencia reciente que supere la cuota con margen. Sin confirmacion baja a cerca/observacion. Ranking por calidad (EV capado), no EV bruto. Sesion departamento 2026-12-14 (bajo riesgo, reversible): partido solo ALERTA con doble referencia; props EV conservador >=+5% y <=+15%, margen frecuencia +8pp, muestra >=18, brecha modelo-frecuencia <=15pp, prior Beta(5,5), cuota <=2,20, minutos >=20, Day-To-Day/Questionable nunca ALERTA; combinada patas >=+1% y EV combinado >=+4%. Auditoria 2026-12-16: cada pata de combinada debe pasar ademas la misma doble confirmacion que en solitario (doble referencia de acuerdo, sin veto del modelo, no inminente); combinar no blanquea una pata bloqueada.",
     "game_min_odds": 1.25,
     "game_max_odds": 3.2,
     "game_max_reference_spread": 0.05,
@@ -91,10 +91,10 @@
       "version": ".es (España)"
     }
   ],
-  "bookmakers_note": "Decidido por el usuario el 2026-12-13: Winamax (principal), DAZN Bet y YoSports, versiones espanolas .es. OJO cobertura: ver seccion data_provider; a coste cero NO esta garantizado obtener las cuotas exactas .es de estas tres casas.",
+  "bookmakers_note": "Decisión vigente (2026-12-16): se vigila SOLO Winamax ES; DAZN Bet, YoSports y bet365 no se vigilan ni en modo sombra. DAZN Bet/YoSports quedan en esta lista solo como aliases del camino histórico The Odds API. El escaneo conectado compara winamax.es contra Pinnacle+Polymarket (solo referencia).",
   "data_provider": {
     "selected": "the_odds_api",
-    "note": "Proveedor abstraido en bot/providers.py para poder cambiarlo sin tocar la logica.",
+    "note": "Proveedor conectado real: OddsPapi (prepartido, winamax.es). 'selected' y bot/providers.py describen el camino histórico The Odds API/demo; el escaneo conectado vive en bot/oddspapi_scan.py y no depende de este campo.",
     "providers": {
       "the_odds_api": {
         "cost": "gratuito (plan de referencia 500 creditos/mes, verificar al registrarse)",

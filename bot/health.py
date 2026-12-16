@@ -6,8 +6,9 @@ caducadas no vigentes y presupuesto OddsPapi dentro del límite.
 """
 from __future__ import annotations
 
+import calendar
 import json
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 
@@ -19,6 +20,7 @@ def health_report(base: Path, conn, monthly_limit: int = 250,
                   now: datetime | None = None) -> dict:
     now = now or datetime.now(timezone.utc)
     problems: list[str] = []
+    warnings: list[str] = []
     checks: dict = {}
     alerts_path = base / "data" / "panel-alertas.json"
     perf_path = base / "data" / "panel-rendimiento.json"
@@ -65,14 +67,39 @@ def health_report(base: Path, conn, monthly_limit: int = 250,
             problems.append(f"panel-rendimiento.json no parseable: {exc}")
     try:
         from bot.oddspapi import OddsPapiBudget
-        used = OddsPapiBudget(conn, monthly_limit=monthly_limit).used_this_month()
+        used = OddsPapiBudget(conn, monthly_limit=monthly_limit).used_this_month(now.date())
         checks["oddspapi_usadas"] = used
         checks["oddspapi_limite"] = monthly_limit
         if used > monthly_limit:
             problems.append(f"presupuesto OddsPapi superado: {used}/{monthly_limit}")
+        # Semáforo de coste (aviso, no fallo): peticiones restantes por
+        # hueco que queda del mes (2 escaneos/día + extra del domingo).
+        # El pacing del escaneo no reserva para domingos/estudios; esto
+        # avisa antes de agotar. Ver docs/operaciones-calidad.md.
+        today = now.date()
+        last_day = calendar.monthrange(today.year, today.month)[1]
+        days_left = last_day - today.day + 1
+        sundays = sum(
+            1 for offset in range(days_left)
+            if (today + timedelta(days=offset)).weekday() == 6)
+        slots = days_left * 2 + sundays
+        remaining = monthly_limit - used
+        ratio = remaining / slots if slots else 0.0
+        level = ("verde" if ratio >= 6 else "ámbar" if ratio >= 4
+                 else "rojo" if ratio >= 2 else "crítico")
+        checks["oddspapi_restantes"] = remaining
+        checks["oddspapi_huecos_mes"] = slots
+        checks["oddspapi_por_hueco"] = round(ratio, 2)
+        checks["oddspapi_semaforo"] = level
+        if level != "verde":
+            warnings.append(
+                f"presupuesto OddsPapi en {level}: quedan {remaining} "
+                f"peticiones para {slots} huecos del mes "
+                f"({ratio:.1f} por hueco); sin extras manuales con red")
     except Exception as exc:  # salud nunca tumba el bot
         problems.append(f"presupuesto no comprobable: {exc}")
-    return {"ok": not problems, "problems": problems, "checks": checks,
+    return {"ok": not problems, "problems": problems, "warnings": warnings,
+            "checks": checks,
             "checked_at": now.isoformat()}
 
 
@@ -87,5 +114,12 @@ def format_health_es(report: dict) -> str:
         f"OddsPapi: {c.get('oddspapi_usadas')}/{c.get('oddspapi_limite')} "
         "peticiones este mes",
     ]
+    if c.get("oddspapi_semaforo"):
+        lines.append(
+            f"Presupuesto: quedan {c.get('oddspapi_restantes')} para "
+            f"{c.get('oddspapi_huecos_mes')} huecos del mes "
+            f"({c.get('oddspapi_por_hueco')} por hueco, "
+            f"semáforo {c.get('oddspapi_semaforo')})")
+    lines += [f"AVISO: {w}" for w in report.get("warnings", [])]
     lines += [f"FALLO: {p}" for p in report["problems"]]
     return "\n".join(lines)

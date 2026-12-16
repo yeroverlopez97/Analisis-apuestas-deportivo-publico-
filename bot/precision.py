@@ -25,7 +25,15 @@ Reglas nuevas (configurables en config.json -> precision):
   error del modelo se multiplica.
 - Combinada: ALERTA solo si cada pata es sólida por sí sola
   (probabilidad alta y EV individual no negativo) además del EV
-  combinado sobre el umbral.
+  combinado sobre el umbral. Auditoría 2026-12-16: eso no bastaba,
+  porque una pata bloqueada en solitario (una sola referencia,
+  referencias que discrepan, partido inminente o veto del modelo
+  de goles) se volvía ALERTA al combinarla con otra: la doble
+  confirmación se «blanqueaba» combinando. Ahora cada pata debe
+  pasar la misma confirmación que un pick de partido en solitario
+  (salvo el EV por pata, que sigue en ≥ +1 % acordado, y la cuota
+  corta, que es justo lo que la combinada viene a compensar hasta
+  superar 1,50). Sin confirmación de patas, nunca ALERTA.
 - Ranking por calidad: nivel (alerta > cerca > sin valor) y dentro
   del nivel una puntuación de calidad con el EV capado, para que
   un +44 % de modelo no tape un +4 % sharp confirmado.
@@ -104,22 +112,27 @@ def _pct(value: float, signed: bool = False) -> str:
     return text.replace(".", ",")
 
 
-def classify_game_pick(*, ev: float, odds: float, fair_probability: float,
-                       threshold: float = 0.03, reference_count: int = 2,
-                       reference_spread: float | None = None,
-                       minutes_to_start: float | None = None,
-                       model_probability: float | None = None,
-                       cfg: PrecisionConfig = PrecisionConfig()) -> Assessment:
-    """Clasifica un pick de partido contra la referencia sharp."""
+def game_confirmation_blockers(
+        *, odds: float, reference_count: int = 2,
+        reference_spread: float | None = None,
+        minutes_to_start: float | None = None,
+        model_probability: float | None = None,
+        cfg: PrecisionConfig = PrecisionConfig(),
+        include_short_odds: bool = True) -> tuple[list[str], list[str]]:
+    """(bloqueos, motivos a favor) de la doble confirmación de partido.
+
+    Es la misma criba para un pick en solitario y para cada pata de
+    una combinada: combinar no puede convertir en ALERTA una pata
+    que en solitario quedaría en observación. Única excepción en
+    patas (`include_short_odds=False`): la cuota corta por pata,
+    porque el sentido de la combinada es juntar dos patas probables
+    hasta superar 1,50; el resto (doble referencia de acuerdo,
+    cuota no larga, partido no inminente, sin veto del modelo de
+    goles) se exige igual. El EV no se mira aquí: cada uso pone su
+    umbral (alerta en solitario, ≥ +1 % por pata).
+    """
     reasons: list[str] = []
     blockers: list[str] = []
-    if ev < 0:
-        return Assessment("sin valor", "baja", min(ev, cfg.quality_ev_cap),
-                          ["la cuota paga por debajo de la probabilidad justa"])
-    if ev < threshold:
-        return Assessment("cerca", "baja", ev,
-                          [f"EV {_pct(ev, signed=True)} por debajo del umbral de alerta"])
-    # EV sobre el umbral: ahora manda la doble confirmación.
     if reference_count >= 2:
         if reference_spread is not None and \
                 reference_spread > cfg.game_max_reference_spread:
@@ -135,7 +148,7 @@ def classify_game_pick(*, ev: float, odds: float, fair_probability: float,
             "(Pinnacle y Polymarket de acuerdo) para ALERTA")
     else:
         blockers.append("sin referencia sharp: no se puede confirmar")
-    if odds < cfg.game_min_odds:
+    if include_short_odds and odds < cfg.game_min_odds:
         blockers.append(f"cuota muy corta ({odds:.2f}): poco margen de error")
     if odds > cfg.game_max_odds:
         blockers.append(f"cuota larga ({odds:.2f}): el error se multiplica")
@@ -153,6 +166,28 @@ def classify_game_pick(*, ev: float, odds: float, fair_probability: float,
             reasons.append(
                 f"el modelo de goles también lo ve "
                 f"({_pct(model_probability)})")
+    return blockers, reasons
+
+
+def classify_game_pick(*, ev: float, odds: float, fair_probability: float,
+                       threshold: float = 0.03, reference_count: int = 2,
+                       reference_spread: float | None = None,
+                       minutes_to_start: float | None = None,
+                       model_probability: float | None = None,
+                       cfg: PrecisionConfig = PrecisionConfig()) -> Assessment:
+    """Clasifica un pick de partido contra la referencia sharp."""
+    if ev < 0:
+        return Assessment("sin valor", "baja", min(ev, cfg.quality_ev_cap),
+                          ["la cuota paga por debajo de la probabilidad justa"])
+    if ev < threshold:
+        return Assessment("cerca", "baja", ev,
+                          [f"EV {_pct(ev, signed=True)} por debajo del umbral de alerta"])
+    # EV sobre el umbral: ahora manda la doble confirmación.
+    blockers, reasons = game_confirmation_blockers(
+        odds=odds, reference_count=reference_count,
+        reference_spread=reference_spread,
+        minutes_to_start=minutes_to_start,
+        model_probability=model_probability, cfg=cfg)
     quality = min(ev, cfg.quality_ev_cap)
     if reference_spread:
         quality -= reference_spread * 0.5
@@ -266,27 +301,52 @@ def classify_prop_pick(*, model_ev: float, odds: float,
 
 
 def classify_combinada(*, ev: float, leg_evs: list[float],
+                       leg_blockers: list[list[str]] | None = None,
                        threshold: float = 0.03,
                        cfg: PrecisionConfig = PrecisionConfig()) -> Assessment:
-    """Combinada: ALERTA solo con patas sólidas por sí solas."""
+    """Combinada: ALERTA solo con patas sólidas y confirmadas.
+
+    `leg_blockers` es la doble confirmación de cada pata
+    (game_confirmation_blockers, sin la cuota corta): una pata
+    bloqueada en solitario no se rescata combinando. Sin esa
+    confirmación (None) o sin exactamente dos patas, nunca ALERTA:
+    antes una combinada sin patas o con patas de una sola
+    referencia salía ALERTA solo por el EV combinado.
+    """
     if ev < 0:
         return Assessment("sin valor", "baja", min(ev, cfg.quality_ev_cap),
                           ["EV combinado negativo: combinar multiplica "
                            "también el margen de la casa"])
-    weak = [e for e in leg_evs if e < cfg.combinada_min_leg_ev]
     if ev < max(threshold, cfg.combinada_min_ev):
         return Assessment("cerca", "baja", ev,
                           ["EV combinado por debajo del umbral"])
-    if weak:
-        return Assessment(
-            "cerca", "baja", min(ev, cfg.quality_ev_cap) - 0.02,
-            ["alguna pata no tiene valor por sí sola: la combinada "
-             "no la rescata"])
+    blockers: list[str] = []
+    if len(leg_evs) != 2:
+        blockers.append(
+            f"combinada con {len(leg_evs)} patas: solo se alerta "
+            "la doble, con dos patas de partidos distintos")
+    elif any(e < cfg.combinada_min_leg_ev for e in leg_evs):
+        blockers.append(
+            "alguna pata no tiene valor por sí sola: la combinada "
+            "no la rescata")
+    if leg_blockers is None or len(leg_blockers) != 2:
+        blockers.append(
+            "sin la doble confirmación de cada pata comprobada: "
+            "combinar no la sustituye")
+    else:
+        for index, leg in enumerate(leg_blockers, start=1):
+            blockers.extend(
+                f"pata {index} sin confirmar: {blocker}"
+                for blocker in leg)
+    if blockers:
+        return Assessment("cerca", "baja",
+                          min(ev, cfg.quality_ev_cap) - 0.02, blockers)
     confidence = "alta" if ev >= 0.06 and all(e >= 0.02 for e in leg_evs) \
         else "media"
     return Assessment("alerta", confidence,
                       min(ev, cfg.quality_ev_cap),
-                      ["ambas patas con valor por sí solas y "
+                      ["ambas patas con valor y doble confirmación "
+                       "por sí solas y "
                        f"EV combinado {_pct(ev, signed=True)}"])
 
 

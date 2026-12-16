@@ -104,8 +104,10 @@ class TestPropPick(unittest.TestCase):
 
 class TestCombinadaYRanking(unittest.TestCase):
     def test_combinada_exige_patas_solidas(self):
-        floja = classify_combinada(ev=0.05, leg_evs=[0.08, -0.02])
-        solida = classify_combinada(ev=0.05, leg_evs=[0.03, 0.02])
+        floja = classify_combinada(ev=0.05, leg_evs=[0.08, -0.02],
+                           leg_blockers=[[], []])
+        solida = classify_combinada(ev=0.05, leg_evs=[0.03, 0.02],
+                           leg_blockers=[[], []])
         self.assertEqual(floja.status, "cerca")
         self.assertEqual(solida.status, "alerta")
 
@@ -162,12 +164,53 @@ class TestEndurecimiento20261214(unittest.TestCase):
         self.assertIn("error del modelo", a.reason_es)
 
     def test_combinada_exige_pata_1_y_total_4(self):
-        floja = classify_combinada(ev=0.05, leg_evs=[0.03, 0.005])
-        justa = classify_combinada(ev=0.035, leg_evs=[0.03, 0.02])
-        solida = classify_combinada(ev=0.05, leg_evs=[0.03, 0.02])
+        floja = classify_combinada(ev=0.05, leg_evs=[0.03, 0.005],
+                           leg_blockers=[[], []])
+        justa = classify_combinada(ev=0.035, leg_evs=[0.03, 0.02],
+                           leg_blockers=[[], []])
+        solida = classify_combinada(ev=0.05, leg_evs=[0.03, 0.02],
+                           leg_blockers=[[], []])
         self.assertEqual(floja.status, "cerca")
         self.assertEqual(justa.status, "cerca")
         self.assertEqual(solida.status, "alerta")
+
+
+class TestCombinadaNoBlanqueaConfirmacion(unittest.TestCase):
+    """Auditoría 2026-12-16: combinar no sustituye la confirmación.
+
+    Antes, una pata bloqueada en solitario (una sola referencia,
+    referencias que discrepan, partido inminente, veto del modelo)
+    salía ALERTA dentro de una combinada solo por el EV combinado,
+    e incluso una combinada sin patas clasificaba ALERTA.
+    """
+
+    def test_pata_bloqueada_baja_combinada_a_cerca(self):
+        a = classify_combinada(
+            ev=0.092, leg_evs=[0.05, 0.04],
+            leg_blockers=[["solo una referencia sharp: falta la "
+                           "segunda confirmación"], []])
+        self.assertEqual(a.status, "cerca")
+        self.assertIn("pata 1 sin confirmar", a.reason_es)
+        self.assertIn("solo una referencia", a.reason_es)
+
+    def test_sin_confirmacion_de_patas_nunca_alerta(self):
+        sin_datos = classify_combinada(ev=0.10, leg_evs=[0.05, 0.04])
+        self.assertEqual(sin_datos.status, "cerca")
+        self.assertIn("doble confirmación de cada pata",
+                      sin_datos.reason_es)
+
+    def test_sin_patas_o_con_una_sola_nunca_alerta(self):
+        for leg_evs in ([], [0.10], [0.05, 0.04, 0.03]):
+            a = classify_combinada(
+                ev=0.10, leg_evs=leg_evs,
+                leg_blockers=[[] for _ in leg_evs])
+            self.assertEqual(a.status, "cerca", leg_evs)
+
+    def test_patas_confirmadas_siguen_alertando(self):
+        a = classify_combinada(ev=0.092, leg_evs=[0.05, 0.04],
+                               leg_blockers=[[], []])
+        self.assertEqual(a.status, "alerta")
+        self.assertIn("doble confirmación", a.reason_es)
 
 
 if __name__ == "__main__":

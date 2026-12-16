@@ -76,7 +76,7 @@ from .hit_rate import hit_rate as compute_hit_rate
 from .oddspapi import OddsPapiBudgetExceeded, OddsPapiClient, OddsPapiError
 from .precision import (
     Assessment, PrecisionConfig, classify_combinada, classify_game_pick,
-    classify_prop_pick, quality_sort_key,
+    classify_prop_pick, game_confirmation_blockers, quality_sort_key,
 )
 from .player_props import (
     STAT_LABELS_ES,
@@ -343,6 +343,23 @@ class StudySelection:
     def fixture_key(self) -> str:
         return self.fixture_id or f"{self.competition}|{self.event}"
 
+    def combinada_leg_blockers(self) -> list[str]:
+        """Doble confirmación de esta selección como pata.
+
+        La misma criba que en solitario salvo la cuota corta (la
+        combinada junta patas probables hasta superar 1,50) y el
+        umbral de EV por pata (≥ +1 % acordado, en precision.py).
+        Sin esto, una pata de una sola referencia bloqueada en
+        solitario se volvía ALERTA al combinarla.
+        """
+        blockers, _ = game_confirmation_blockers(
+            odds=self.odds, reference_count=self.reference_count,
+            reference_spread=self.reference_spread,
+            minutes_to_start=self.minutes_to_start,
+            model_probability=self.model_probability,
+            cfg=self.precision_cfg, include_short_odds=False)
+        return blockers
+
     def to_alert(self, candidate_label: str) -> Alert:
         """Alerta registrable desde la selección ya clasificada.
 
@@ -387,6 +404,8 @@ class CombinadaDoble:
     def assessment(self) -> Assessment:
         return classify_combinada(
             ev=self.ev, leg_evs=[leg.ev for leg in self.legs],
+            leg_blockers=[leg.combinada_leg_blockers()
+                          for leg in self.legs],
             threshold=self.threshold, cfg=self.precision_cfg)
 
     @property

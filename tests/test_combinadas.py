@@ -19,12 +19,18 @@ except ImportError:  # ejecución como paquete tests.*
 
 
 def sel(event, odds, prob, fixture_id=None, outcome="Gana local",
-        competition="LaLiga", market="1X2"):
+        competition="LaLiga", market="1X2", reference_count=2,
+        reference_spread=0.01, minutes_to_start=300.0,
+        model_probability=None):
     return StudySelection(
         competition=competition, event=event, market=market,
         outcome=outcome, odds=odds, fair_probability=prob,
-        ev=prob * odds - 1.0, reference="Pinnacle",
-        fixture_id=fixture_id if fixture_id is not None else event)
+        ev=prob * odds - 1.0, reference="Pinnacle + Polymarket",
+        fixture_id=fixture_id if fixture_id is not None else event,
+        reference_count=reference_count,
+        reference_spread=reference_spread,
+        minutes_to_start=minutes_to_start,
+        model_probability=model_probability)
 
 
 class TestFindCombinadas(unittest.TestCase):
@@ -93,6 +99,57 @@ class TestFindCombinadas(unittest.TestCase):
         self.assertLess(todas[-1].ev, 0)
 
 
+class TestCombinadaExigeConfirmacionPorPata(unittest.TestCase):
+    """Auditoría 2026-12-16: la combinada no blanquea bloqueos.
+
+    La pata A (EV +5 %) combinada con la B (EV +4 %) da EV +9,2 %;
+    si A está bloqueada en solitario, la combinada baja a «cerca»
+    aunque siga listándose en el estudio.
+    """
+
+    def _combinada(self, leg_a):
+        leg_b = sel("C vs D", 1.30, 0.80)
+        found = find_combinadas([leg_a, leg_b])
+        self.assertEqual(len(found), 1)
+        return found[0]
+
+    def test_pata_una_sola_referencia_no_alerta(self):
+        leg_a = sel("A vs B", 1.40, 0.75, reference_count=1,
+                    reference_spread=None)
+        self.assertEqual(leg_a.status, "cerca")
+        combinada = self._combinada(leg_a)
+        self.assertEqual(combinada.status, "cerca")
+        self.assertIn("solo una referencia", combinada.reason_es)
+
+    def test_pata_referencias_discrepan_no_alerta(self):
+        leg_a = sel("A vs B", 1.40, 0.75, reference_spread=0.20)
+        self.assertEqual(leg_a.status, "cerca")
+        self.assertEqual(self._combinada(leg_a).status, "cerca")
+
+    def test_pata_inminente_no_alerta(self):
+        leg_a = sel("A vs B", 1.40, 0.75, minutes_to_start=5.0)
+        self.assertEqual(leg_a.status, "cerca")
+        self.assertEqual(self._combinada(leg_a).status, "cerca")
+
+    def test_pata_vetada_por_modelo_no_alerta(self):
+        leg_a = sel("A vs B", 1.40, 0.75, model_probability=0.40)
+        self.assertEqual(leg_a.status, "cerca")
+        combinada = self._combinada(leg_a)
+        self.assertEqual(combinada.status, "cerca")
+        self.assertIn("modelo de goles", combinada.reason_es)
+
+    def test_pata_cuota_corta_confirmada_si_alerta(self):
+        # Cuota corta por pata es el sentido de la combinada
+        # (>1,50 entre las dos): con doble referencia de acuerdo
+        # sigue alertando aunque en solitario la cuota corta frene.
+        leg_a = sel("A vs B", 1.20, 0.90)   # EV +8 %
+        leg_b = sel("C vs D", 1.30, 0.80)   # EV +4 %
+        self.assertEqual(leg_a.status, "cerca")
+        combinada = find_combinadas([leg_a, leg_b])[0]
+        self.assertGreater(combinada.combined_odds, 1.50)
+        self.assertEqual(combinada.status, "alerta")
+
+
 class TestFormatoCombinadas(unittest.TestCase):
     def _result(self, selections):
         fixture = StudyFixture(
@@ -124,12 +181,20 @@ class TestFormatoCombinadas(unittest.TestCase):
 
 
 def laliga_fuerte_odds():
-    """Sevilla favorito claro: prob. justa ~68 %, Winamax paga 1,55."""
+    """Sevilla favorito claro: prob. justa ~68 %, Winamax paga 1,55.
+
+    Con Pinnacle Y Polymarket de acuerdo: desde la auditoría
+    2026-12-16 una pata de una sola referencia ya no puede salir
+    ALERTA dentro de la combinada (antes este fixture, solo con
+    Pinnacle, alertaba combinando y blanqueaba la confirmación).
+    """
     return {"fixtureId": "fx-laliga", "bookmakerOdds": {
         "winamax.es": book({"101": simple_market(
             {101: 1.55, 102: 4.20, 103: 6.50})}),
         "pinnacle": book({"101": simple_market(
             {101: 1.40, 102: 4.50, 103: 7.00})}),
+        "polymarket": book({"101": simple_market(
+            {101: 1.42, 102: 4.40, 103: 6.80})}),
     }}
 
 
