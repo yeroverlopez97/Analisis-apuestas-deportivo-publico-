@@ -292,7 +292,7 @@ def _seccion_mymatch(datos, ahora=None):
            "triples en MyMatch.</p>",
            "<p class='llano'>🎯 <b>Escalones exactos Winamax:</b> "
            "puntos <b>4,5/9,5/14,5/19,5/24,5</b> (de 5 en 5); "
-           "rebotes y asistencias <b>2,5/4,5/6,5/9,5/14,5</b>. "
+           "rebotes y asistencias <b>2,5/4,5/6,5/9,5/12,5/14,5</b>. "
            "No existen líneas intermedias tipo 12,5 o 16,5 puntos "
            "en MyMatch: ya no se proponen.</p>",
            f"<p class='muted'>{datos.get('games_considered', 0)} partidos "

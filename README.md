@@ -474,6 +474,10 @@ con puntos/rebotes de otros jugadores, así que PRA queda fuera de
 MyMatch y también triples (no garantizado como familia combinable y
 subconjunto de puntos). Si al montar desaparece una pata, no vale.
 
+Escalones exactos Winamax: puntos 4,5/9,5/14,5/19,5/24,5... (de 5
+en 5); rebotes y asistencias 2,5/4,5/6,5/9,5/12,5/14,5. Nunca
+líneas intermedias inventadas.
+
 La cuota MyMatch de Winamax **no viene en el feed y no se inventa**:
 cada candidata lleva su cuota mínima justa
 (1/probabilidad conjunta conservadora) y solo tendría sentido si

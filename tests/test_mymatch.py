@@ -169,9 +169,9 @@ class MyMatchTest(unittest.TestCase):
         self.assertEqual(WINAMAX_LADDERS["player_points"][:5],
                          (4.5, 9.5, 14.5, 19.5, 24.5))
         self.assertEqual(WINAMAX_LADDERS["player_rebounds"],
-                         (2.5, 4.5, 6.5, 9.5, 14.5))
+                         (2.5, 4.5, 6.5, 9.5, 12.5, 14.5))
         self.assertEqual(WINAMAX_LADDERS["player_assists"],
-                         (2.5, 4.5, 6.5, 9.5, 14.5))
+                         (2.5, 4.5, 6.5, 9.5, 12.5, 14.5))
         legs = leg_options(_player("Bane", "ORL", "bane"),
                            _log(points=20, rebounds=8, assists=6),
                            None, MyMatchConfig())

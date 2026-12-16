@@ -60,8 +60,9 @@ STAT_DEFS = {
 # Escalones (logros) reales de Winamax ES, observados en la app
 # y en apuestas MyMatch publicadas por Winamax (2026-12-16):
 # puntos salta de 5 en 5 (4,5/9,5/14,5/19,5/24,5/29,5/34,5) y
-# rebotes/asistencias van 2,5/4,5/6,5/9,5 y el siguiente observado
-# 14,5. NO hay líneas intermedias tipo 12,5/16,5 puntos ni 3,5/5,5
+# rebotes/asistencias van 2,5/4,5/6,5/9,5/12,5/14,5 (12,5
+# confirmado en la app el 2026-12-16). NO hay líneas
+# intermedias tipo 12,5/16,5 puntos ni 3,5/5,5
 # rebotes en MyMatch: proponerlas era inventar una línea que no se
 # puede buscar. El feed OddsPapi/PropLine no trae el MyMatch de
 # Winamax ES (PropLine ni siquiera trae Winamax ES), así que la
@@ -69,13 +70,13 @@ STAT_DEFS = {
 # jugador/partido se comprueba en Winamax.
 WINAMAX_LADDERS = {
     "player_points": tuple(5 * k - 0.5 for k in range(1, 13)),
-    "player_rebounds": (2.5, 4.5, 6.5, 9.5, 14.5),
-    "player_assists": (2.5, 4.5, 6.5, 9.5, 14.5),
+    "player_rebounds": (2.5, 4.5, 6.5, 9.5, 12.5, 14.5),
+    "player_assists": (2.5, 4.5, 6.5, 9.5, 12.5, 14.5),
 }
 LADDER_NOTE = (
     "Escalones Winamax MyMatch (línea exacta a buscar): puntos "
     "4,5/9,5/14,5/19,5/24,5/29,5/34,5 (de 5 en 5); rebotes y "
-    "asistencias 2,5/4,5/6,5/9,5/14,5. Nunca líneas intermedias "
+    "asistencias 2,5/4,5/6,5/9,5/12,5/14,5. Nunca líneas intermedias "
     "tipo 12,5 o 16,5 puntos: no existen en MyMatch. La "
     "disponibilidad de cada escalón por jugador se comprueba en "
     "Winamax; el feed no trae el MyMatch de Winamax ES.")
@@ -101,7 +102,7 @@ COMPATIBILITY_RULES = [
     "Winamax puede retirar una selección concreta por partido; si al "
     "montarla desaparece una pata, la candidata no vale tal cual.",
     "Solo escalones Winamax: puntos 4,5/9,5/14,5/19,5/24,5... y "
-    "rebotes/asistencias 2,5/4,5/6,5/9,5/14,5; ninguna línea "
+    "rebotes/asistencias 2,5/4,5/6,5/9,5/12,5/14,5; ninguna línea "
     "intermedia inventada.",
 ]
 
