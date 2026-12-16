@@ -5,6 +5,7 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 
+from bot.core import devig
 from bot.nba_close import close_nba_game_evaluations, \
     close_nba_player_alerts
 from bot.performance import apply_closing_snapshots, \
@@ -170,6 +171,12 @@ class PerformanceTest(unittest.TestCase):
         _eval(self.conn, created_at="2026-12-14T23:30:00+00:00",
               candidate_odds=1.80, dedupe_key="clv-late",
               window_bucket="<1h")
+        # Lado contrario de la misma foto de cierre: sin él no hay
+        # probabilidad justa (de-vig del par) y el CLV queda nulo.
+        _eval(self.conn, created_at="2026-12-14T23:30:00+00:00",
+              candidate_odds=2.00, dedupe_key="clv-late-over",
+              window_bucket="<1h", side="over",
+              outcome="Mikel Brown · Más de 2,5 rebotes")
         far = _eval(
             self.conn, fixture_id="f2",
             event="Charlotte Hornets vs Toronto Raptors",
@@ -190,7 +197,13 @@ class PerformanceTest(unittest.TestCase):
             "closing_minutes_to_start FROM evaluations WHERE id = ?",
             (early,)).fetchone()
         self.assertEqual(row["closing_odds"], 1.80)
-        self.assertAlmostEqual(row["clv"], 2.00 / 1.80 - 1)
+        # CLV justo sin margen, no el ratio crudo 2,00/1,80-1
+        # (+11,1 %): el par de cierre 1,80/2,00 de-vigado da una
+        # probabilidad justa del menos de ~52,8 %.
+        fair_under = devig({"under": 1.80, "over": 2.00},
+                           method="shin")["under"]
+        self.assertAlmostEqual(row["clv"], 2.00 * fair_under - 1)
+        self.assertLess(row["clv"], 2.00 / 1.80 - 1)
         self.assertEqual(row["closing_source"],
                          "evaluations_snapshot")
         self.assertEqual(row["closing_minutes_to_start"], 30.0)
@@ -248,6 +261,103 @@ class PerformanceTest(unittest.TestCase):
             ["Triples del jugador"]["n"], 1)
         self.assertTrue(payload["generated_at"].endswith("+00:00")
                         or payload["generated_at"].endswith("+01:00"))
+
+    def test_prop_dnp_con_evidencia_cierra_void(self):
+        # Auditoría 2026-12-16: sin fila en el gamelog esa fecha
+        # pero jugó después -> no jugó -> void, no pendiente eterno.
+        eval_id = _eval(self.conn, status="alerta")
+        games = [{"date": "2026-12-16T00:00:00+00:00",
+                  "event_id": "2", "opponent": "Boston Celtics",
+                  "minutes": 28.0, "player_rebounds": 5.0,
+                  "home_score": 100.0, "away_score": 99.0,
+                  "score": None}]
+        ctx = _FakeContext({"Mikel Brown": "5101761"},
+                           {"5101761": games})
+        stats = close_nba_player_alerts(self.conn, ctx, now=NOW)
+        self.assertEqual((stats["closed"], stats["void"],
+                          stats["dnp_void"]), (1, 1, 1))
+        row = self.conn.execute(
+            "SELECT result, result_detail FROM evaluations "
+            "WHERE id = ?", (eval_id,)).fetchone()
+        self.assertEqual(row["result"], "void")
+        self.assertIn("No jugó", row["result_detail"])
+        # Idempotente.
+        self.assertEqual(
+            close_nba_player_alerts(self.conn, ctx, now=NOW)["closed"],
+            0)
+
+    def test_prop_sin_evidencia_dnp_sigue_pendiente(self):
+        # Sin partido posterior (lesión larga / gamelog sin
+        # actualizar) no se inventa el void.
+        _eval(self.conn)
+        games = [{"date": "2026-12-12T00:00:00+00:00",
+                  "event_id": "0", "opponent": "Boston Celtics",
+                  "minutes": 28.0, "player_rebounds": 5.0,
+                  "home_score": 100.0, "away_score": 99.0,
+                  "score": None}]
+        ctx = _FakeContext({"Mikel Brown": "5101761"},
+                           {"5101761": games})
+        stats = close_nba_player_alerts(self.conn, ctx, now=NOW)
+        self.assertEqual((stats["closed"], stats["unmatched"]), (0, 1))
+        self.assertIsNone(self.conn.execute(
+            "SELECT result FROM evaluations").fetchone()[0])
+
+    def test_clv_justo_partido_y_sin_par_prop_nulo(self):
+        # Partido: la foto guarda la prob. justa de referencias.
+        early = _eval(
+            self.conn, player=None, line=None, side=None,
+            market="Ganador", market_family="moneyline",
+            outcome="Brooklyn Nets", candidate_odds=2.00,
+            fair_probability=0.52, dedupe_key="clv-game-early",
+            created_at="2026-12-14T12:00:00+00:00",
+            window_bucket="12-24h")
+        _eval(self.conn, player=None, line=None, side=None,
+              market="Ganador", market_family="moneyline",
+              outcome="Brooklyn Nets", candidate_odds=1.90,
+              fair_probability=0.50, dedupe_key="clv-game-late",
+              created_at="2026-12-14T23:30:00+00:00",
+              window_bucket="<1h")
+        # Prop sin lado contrario en la foto: closing_odds sí,
+        # CLV nulo (el ratio crudo inflaría por el margen).
+        prop = _eval(self.conn, fixture_id="f9",
+                     candidate_odds=2.00, dedupe_key="clv-prop-early",
+                     created_at="2026-12-14T12:00:00+00:00",
+                     window_bucket="12-24h")
+        _eval(self.conn, fixture_id="f9", candidate_odds=1.90,
+              dedupe_key="clv-prop-late",
+              created_at="2026-12-14T23:30:00+00:00",
+              window_bucket="<1h")
+        apply_closing_snapshots(self.conn)
+        row = self.conn.execute(
+            "SELECT closing_odds, clv FROM evaluations WHERE id = ?",
+            (early,)).fetchone()
+        # Tomar 2,00 y cerrar justo al 50 % = CLV 0, no +5,3 %.
+        self.assertEqual(row["closing_odds"], 1.90)
+        self.assertAlmostEqual(row["clv"], 0.0)
+        prop_row = self.conn.execute(
+            "SELECT closing_odds, clv FROM evaluations WHERE id = ?",
+            (prop,)).fetchone()
+        self.assertEqual(tuple(prop_row), (1.90, None))
+
+    def test_clv_no_usa_la_revancha(self):
+        # Mismo cruce otra jornada (fixture de reserva igual):
+        # la foto tardía es de otro partido, no cierre de este.
+        early = _eval(
+            self.conn, fixture_id="NBA|Detroit Pistons vs Brooklyn Nets",
+            candidate_odds=2.00, dedupe_key="clv-rematch-early",
+            created_at="2026-12-14T12:00:00+00:00",
+            window_bucket="12-24h")
+        _eval(self.conn,
+              fixture_id="NBA|Detroit Pistons vs Brooklyn Nets",
+              candidate_odds=1.80, dedupe_key="clv-rematch-late",
+              created_at="2026-12-21T23:30:00+00:00",
+              start_time="2026-12-22T00:00:00+00:00",
+              window_bucket="<1h")
+        stats = apply_closing_snapshots(self.conn)
+        self.assertEqual(stats["evaluations_updated"], 0)
+        self.assertEqual(tuple(self.conn.execute(
+            "SELECT closing_odds, clv FROM evaluations WHERE id = ?",
+            (early,)).fetchone()), (None, None))
 
     def test_schema_migration_adds_closing_columns(self):
         with tempfile.TemporaryDirectory() as tmp:

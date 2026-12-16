@@ -30,6 +30,7 @@ import urllib.parse
 import urllib.request
 from datetime import date
 from pathlib import Path
+from bot.daily_cache import prune_daily_cache
 
 # competition_id del proyecto -> slug ESPN verificado.
 LEAGUES = {
@@ -131,6 +132,7 @@ class EspnFootballClient:
         try:
             self.cache_dir.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(payload), encoding="utf-8")
+            prune_daily_cache(self.cache_dir, date.fromisoformat(day))
         except OSError:
             pass  # sin caché se sigue funcionando
         return payload

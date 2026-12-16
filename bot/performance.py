@@ -1,6 +1,6 @@
 """Precisión medible: cierre total, CLV honesto y rendimiento.
 
-Fase 1 aprobada por el usuario (2026-12-16). La app solo puede decir
+Fase 1 aprobada por usuario (2026-12-16). La app solo puede decir
 si precisa si cierra también lo que NO alertó: cerrar solo alertas
 esconde el sesgo de selección. Este módulo:
 
@@ -13,7 +13,15 @@ esconde el sesgo de selección. Este módulo:
    misma selección, en la misma casa, registrada como máximo
    60 minutos antes del inicio. Si la última foto está más lejos,
    NO es cuota de cierre y closing_odds/clv quedan NULL. Nunca se
-   inventa una cuota ni se gasta OddsPapi para buscarla.
+   inventa una cuota ni se gasta OddsPapi para buscarla. El CLV es
+   JUSTO (sin margen): cuota tomada × probabilidad justa de cierre
+   − 1, no cuota tomada / cuota de cierre cruda − 1. La cuota cruda
+   de Winamax lleva su margen: tomar 2,00 y cerrar 1,90/1,90 no es
+   +5,3 % de ventaja, es 0 % contra el 50 % justo. En partidos la
+   probabilidad justa sale de la foto (referencias de-vig); en
+   props, del de-vig Shin del par más/menos de la foto de cierre.
+   Sin par completo de prop, closing_odds se anota y clv queda
+   NULL: mejor sin CLV que con un CLV inflado por el margen.
 3. Exporta data/panel-rendimiento.json para el panel: cobertura y
    agregados de alertas y evaluaciones por deporte, competición
    (con las cinco ligas de fútbol siempre presentes, también a
@@ -31,7 +39,7 @@ bruta (filas totales) se exporta aparte de la deduplicada.
 ROI plano hipotético: 1 unidad por selección cerrada, push/void
 devuelve la unidad (profit 0 y cuenta en el denominador). No es
 bankroll ni dinero real: ninguna alerta consta apostada sin
-confirmación del usuario.
+confirmación de usuario.
 """
 from __future__ import annotations
 
@@ -42,7 +50,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from .core import closing_line_value
+from .core import devig
 from .nba_close import close_nba_game_evaluations, close_nba_player_alerts
 from .panel_sync import collect_panel_alerts
 from .player_props import STAT_LABELS_ES
@@ -88,6 +96,67 @@ def _normalise_outcome(outcome: str, player: str | None) -> str:
 
 # -- CLV desde fotos ya guardadas -------------------------------------------
 
+def _snapshot_fair_probability(snap: dict,
+                               evaluations: list[dict]) -> float | None:
+    """Probabilidad justa de cierre de la foto, o None si no consta.
+
+    Partido: la foto guarda la probabilidad justa combinada de las
+    referencias (de-vig Shin ponderado). Prop: esa columna es la
+    probabilidad del modelo, NO la del mercado, así que se de-viga
+    el par más/menos de Winamax de la misma foto (lado contrario
+    del mismo jugador/línea registrado a <=10 min, misma pasada).
+    Línea entera de prop: hay empate posible y el de-vig binario
+    repartiría la masa del empate entre ganar/perder; sin una
+    estimación del empate no hay CLV justo -> None.
+    """
+    if not snap.get("player"):
+        fair = snap.get("fair_probability")
+        return float(fair) if fair is not None and 0.0 < fair < 1.0 \
+            else None
+    line, side = snap.get("line"), snap.get("side")
+    if line is None or side not in ("over", "under"):
+        return None
+    if float(line).is_integer():
+        return None
+    snap_at = _parse_time(snap.get("created_at"))
+    opposite = "under" if side == "over" else "over"
+    best = None
+    for row in evaluations:
+        if (row.get("fixture_id") != snap.get("fixture_id")
+                or row.get("market") != snap.get("market")
+                or row.get("player") != snap.get("player")
+                or row.get("line") != line
+                or row.get("side") != opposite
+                or row.get("bookmaker") != snap.get("bookmaker")):
+            continue
+        created = _parse_time(row.get("created_at"))
+        if created is None or snap_at is None:
+            continue
+        gap = abs((created - snap_at).total_seconds())
+        if gap > 10 * 60:
+            continue
+        if best is None or gap < best[0]:
+            best = (gap, row)
+    if best is None:
+        return None
+    try:
+        fair = devig({side: float(snap["candidate_odds"]),
+                      opposite: float(best[1]["candidate_odds"])},
+                     method="shin")
+    except (TypeError, ValueError):
+        return None
+    return fair[side]
+
+
+def _fair_clv(candidate_odds: float, snap: dict,
+              evaluations: list[dict]) -> float | None:
+    """CLV justo: cuota tomada × prob. justa de cierre − 1."""
+    fair = _snapshot_fair_probability(snap, evaluations)
+    if fair is None or not candidate_odds or candidate_odds <= 1.0:
+        return None
+    return float(candidate_odds) * fair - 1.0
+
+
 def apply_closing_snapshots(conn: sqlite3.Connection) -> dict:
     """Anota closing_odds/CLV desde reevaluaciones tardías guardadas.
 
@@ -120,6 +189,21 @@ def apply_closing_snapshots(conn: sqlite3.Connection) -> dict:
                 continue
             if after is not None and created <= after:
                 continue
+            # Misma cita, no la revancha: la foto debe ser del
+            # mismo inicio (<=12 h de diferencia). Sin inicio en la
+            # fila (alertas antiguas), la foto tiene que caer en
+            # las 72 h siguientes a su registro (ventana de escaneo
+            # 48 h + margen); si no, podría ser el mismo cruce de
+            # otra jornada y el CLV sería de otro partido. El
+            # fixture_id de reserva «competición|evento» también
+            # colisiona entre jornadas, de ahí la guarda aquí.
+            if start is not None and \
+                    abs((cand_start - start).total_seconds()) > 12 * 3600:
+                continue
+            if start is None and after is not None and not (
+                    0 <= (cand_start - after).total_seconds()
+                    <= 72 * 3600):
+                continue
             minutes = (cand_start - created).total_seconds() / 60.0
             if minutes < 0 or minutes > CLOSING_MAX_MINUTES_TO_START:
                 continue
@@ -139,8 +223,7 @@ def apply_closing_snapshots(conn: sqlite3.Connection) -> dict:
             exclude_id=row["id"])
         if snap is None:
             continue
-        clv = closing_line_value(row["candidate_odds"],
-                                 snap["candidate_odds"])
+        clv = _fair_clv(row["candidate_odds"], snap, evaluations)
         conn.execute(
             "UPDATE evaluations SET closing_odds = ?, clv = ?, "
             "closing_source = 'evaluations_snapshot', "
@@ -169,8 +252,7 @@ def apply_closing_snapshots(conn: sqlite3.Connection) -> dict:
             start=_parse_time(a.get("start_time")))
         if snap is None:
             continue
-        clv = closing_line_value(a["candidate_odds"],
-                                 snap["candidate_odds"])
+        clv = _fair_clv(a["candidate_odds"], snap, evaluations)
         conn.execute(
             "UPDATE alerts SET closing_odds = ?, clv = ?, "
             "closing_source = 'evaluations_snapshot', "
@@ -515,7 +597,11 @@ def build_performance(conn: sqlite3.Connection, *,
                 "cuota de cierre solo si hay reevaluación posterior "
                 "de la misma selección en la misma casa registrada "
                 f"<= {CLOSING_MAX_MINUTES_TO_START:.0f} min antes "
-                "del inicio; si no, CLV nulo, nunca inventado"),
+                "del inicio y del mismo partido (no la revancha); "
+                "CLV justo sin margen (cuota tomada x probabilidad "
+                "justa de cierre - 1: referencias de-vig en "
+                "partidos, de-vig del par mas/menos en props); sin "
+                "foto o sin par completo, CLV nulo, nunca inventado"),
             "small_sample_n": SMALL_SAMPLE_N,
             "by_competition": (
                 "desglose por competición; "

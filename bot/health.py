@@ -2,7 +2,9 @@
 
 Verifica invariantes que el panel da por hechos: exportaciones
 presentes y parseables, alerta vigente única y futura, duplicados,
-caducadas no vigentes y presupuesto OddsPapi dentro del límite.
+caducadas no vigentes, cobertura declarada (cinco ligas y cinco
+props NBA, también a cero), respaldo visible de la alerta vigente,
+cierre pendiente y presupuesto OddsPapi dentro del límite.
 """
 from __future__ import annotations
 
@@ -14,6 +16,18 @@ from pathlib import Path
 
 def _load(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+# Contrato de cobertura (bot/performance.py): las cinco ligas y las
+# cinco props acordadas se declaran siempre, también a cero con
+# motivo; si desaparecen de la exportación, es un fallo, no un cero.
+_FOOTBALL_LEAGUES = ("LaLiga", "Premier League", "Bundesliga",
+                     "Serie A", "Ligue 1")
+_PROP_MARKETS = ("player_points", "player_rebounds", "player_assists",
+                 "player_threes", "player_points_rebounds_assists")
+# Sin observación del feed en >48 h: dos días de escaneos sin mirar
+# props NBA (o sin registrar la foto). Aviso, no fallo.
+_FEED_STALE_HOURS = 48
 
 
 def health_report(base: Path, conn, monthly_limit: int = 250,
@@ -28,9 +42,11 @@ def health_report(base: Path, conn, monthly_limit: int = 250,
         if not path.exists():
             problems.append(f"falta exportación de {name}: {path.name}")
     alerts = []
+    exports: dict[str, dict] = {}
     if alerts_path.exists():
         try:
-            alerts = _load(alerts_path).get("alerts", [])
+            exports["alertas"] = _load(alerts_path)
+            alerts = exports["alertas"].get("alerts", [])
         except (ValueError, OSError) as exc:
             problems.append(f"panel-alertas.json no parseable: {exc}")
     keys = [(a.get("event"), a.get("player"), a.get("market"),
@@ -41,6 +57,15 @@ def health_report(base: Path, conn, monthly_limit: int = 250,
     for a in alerts:
         if a.get("vigencia") != "vigente":
             continue
+        # Respaldo visible: ninguna alerta cuenta como entregada sin
+        # su porqué; en props, además la frecuencia reciente.
+        if not a.get("reason"):
+            problems.append(
+                f"alerta vigente sin respaldo (reason): {a.get('event')}")
+        if a.get("player") and not a.get("hit_rate"):
+            warnings.append(
+                "alerta vigente de jugador sin frecuencia 5/10/20: "
+                f"{a.get('player')} ({a.get('event')})")
         start = a.get("start_time")
         try:
             starts = datetime.fromisoformat(str(start).replace("Z", "+00:00"))
@@ -54,7 +79,8 @@ def health_report(base: Path, conn, monthly_limit: int = 250,
     checks["cerradas"] = sum(1 for a in alerts if a.get("vigencia") == "cerrada")
     if perf_path.exists():
         try:
-            perf = _load(perf_path)
+            perf = exports.get("rendimiento") or _load(perf_path)
+            exports["rendimiento"] = perf
             cov = perf.get("coverage", {})
             checks["evaluaciones_deduplicadas"] = cov.get(
                 "evaluations_deduped_total")
@@ -63,8 +89,97 @@ def health_report(base: Path, conn, monthly_limit: int = 250,
                 problems.append(
                     "rendimiento y alertas no cuadran: "
                     f"{cov.get('alerts_total')} frente a {len(alerts)}")
+            football = perf.get("football_by_competition") or {}
+            missing = [lg for lg in _FOOTBALL_LEAGUES
+                       if lg not in football]
+            checks["ligas_declaradas"] = (
+                len(_FOOTBALL_LEAGUES) - len(missing))
+            if missing:
+                problems.append(
+                    "cobertura de fútbol incompleta, faltan: "
+                    + ", ".join(missing))
+            market_cov = perf.get("market_coverage") or {}
+            prop_markets = market_cov.get("prop_markets") or {}
+            missing_props = [m for m in _PROP_MARKETS
+                             if m not in prop_markets]
+            checks["props_declaradas"] = (
+                len(_PROP_MARKETS) - len(missing_props))
+            if missing_props:
+                problems.append(
+                    "cobertura de props incompleta, faltan: "
+                    + ", ".join(missing_props))
+            feed_obs = market_cov.get("latest_feed_observation")
+            if not feed_obs:
+                warnings.append(
+                    "cobertura del feed sin observación registrada "
+                    "todavía: no decir «sin líneas» hasta que un "
+                    "escaneo/estudio con NBA guarde la foto")
+                checks["feed_observacion_edad_horas"] = None
+            else:
+                try:
+                    observed = datetime.fromisoformat(
+                        str(feed_obs.get("observed_at")).replace(
+                            "Z", "+00:00"))
+                    if observed.tzinfo is None:
+                        observed = observed.replace(
+                            tzinfo=timezone.utc)
+                    age = (now - observed).total_seconds() / 3600
+                    checks["feed_observacion_edad_horas"] = round(age, 1)
+                    if age > _FEED_STALE_HOURS:
+                        warnings.append(
+                            f"última observación del feed hace "
+                            f"{age:.0f} h: la cobertura de props "
+                            "puede estar vieja")
+                except ValueError:
+                    warnings.append(
+                        "observación del feed sin hora válida")
+            # Cierre: evaluaciones pasadas sin cerrar (con motivo).
+            pending_reasons = cov.get("pending_reasons") or {}
+            past_pending = sum(
+                n for reason, n in pending_reasons.items()
+                if reason != "partido aún no jugado")
+            checks["evaluaciones_pasadas_sin_cerrar"] = past_pending
+            if past_pending:
+                warnings.append(
+                    f"{past_pending} evaluaciones pasadas sin cerrar "
+                    "(motivo en pending_reasons); se reintenta al "
+                    "empezar cada escaneo/estudio")
         except (ValueError, OSError) as exc:
             problems.append(f"panel-rendimiento.json no parseable: {exc}")
+    # Frescura: una exportación vieja no debe presentarse como al día.
+    # Aviso (no fallo) si falta generated_at, no parsea o supera 18 h,
+    # el mismo umbral que el panel usa para pedir refresco del estudio.
+    for name, path in (("alertas", alerts_path),
+                       ("rendimiento", perf_path)):
+        if not path.exists():
+            continue
+        data = exports.get(name)
+        if data is None:
+            try:
+                data = _load(path)
+            except (ValueError, OSError):
+                continue  # ya consta como problema arriba
+        raw = data.get("generated_at")
+        try:
+            generated = datetime.fromisoformat(
+                str(raw).replace("Z", "+00:00"))
+            if generated.tzinfo is None:
+                generated = generated.replace(tzinfo=timezone.utc)
+        except ValueError:
+            warnings.append(
+                f"exportación de {name} sin hora de generación válida: "
+                "no darla por al día")
+            continue
+        age_hours = (now - generated).total_seconds() / 3600
+        checks[f"{name}_edad_horas"] = round(age_hours, 1)
+        if age_hours > 18:
+            warnings.append(
+                f"exportación de {name} vieja ({age_hours:.0f} h): "
+                "refrescar antes de darla por al día")
+        elif age_hours < -1:
+            warnings.append(
+                f"exportación de {name} con hora futura "
+                f"({abs(age_hours):.0f} h): revisar el reloj")
     try:
         from bot.oddspapi import OddsPapiBudget
         used = OddsPapiBudget(conn, monthly_limit=monthly_limit).used_this_month(now.date())
@@ -120,6 +235,22 @@ def format_health_es(report: dict) -> str:
             f"{c.get('oddspapi_huecos_mes')} huecos del mes "
             f"({c.get('oddspapi_por_hueco')} por hueco, "
             f"semáforo {c.get('oddspapi_semaforo')})")
+    if c.get("ligas_declaradas") is not None:
+        lines.append(
+            f"Cobertura declarada: {c.get('ligas_declaradas')}/5 ligas · "
+            f"{c.get('props_declaradas')}/5 props NBA · "
+            "observación del feed: "
+            + ("sin registrar"
+               if c.get("feed_observacion_edad_horas") is None
+               else f"hace {c.get('feed_observacion_edad_horas')} h")
+            + f" · pasadas sin cerrar: "
+              f"{c.get('evaluaciones_pasadas_sin_cerrar')}")
+    if c.get("alertas_edad_horas") is not None or \
+            c.get("rendimiento_edad_horas") is not None:
+        lines.append(
+            "Exportaciones: alertas hace "
+            f"{c.get('alertas_edad_horas')} h · rendimiento hace "
+            f"{c.get('rendimiento_edad_horas')} h")
     lines += [f"AVISO: {w}" for w in report.get("warnings", [])]
     lines += [f"FALLO: {p}" for p in report["problems"]]
     return "\n".join(lines)

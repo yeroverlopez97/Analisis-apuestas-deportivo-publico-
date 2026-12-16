@@ -23,6 +23,7 @@ from datetime import date
 from pathlib import Path
 
 from bot.nba_official import NbaOfficialError
+from bot.daily_cache import prune_daily_cache
 
 SITE_BASE = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba"
 STANDINGS_URL = "https://site.api.espn.com/apis/v2/sports/basketball/nba/standings"
@@ -114,6 +115,7 @@ class EspnNbaClient:
         try:
             self.cache_dir.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(payload), encoding="utf-8")
+            prune_daily_cache(self.cache_dir, date.fromisoformat(day))
         except OSError:
             pass  # sin caché se sigue funcionando
         return payload

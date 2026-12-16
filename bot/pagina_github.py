@@ -72,7 +72,7 @@ def _tarjeta_alerta(a, cerrada=False):
         detalle = f"<p class='muted'>{html.escape(a['result_detail'])}</p>"
     elif a.get("hit_rate"):
         detalle = f"<p class='muted'>{html.escape(a['hit_rate'])}</p>"
-    return f"""<article class="card {'ok' if estado=='ganada' else 'bad' if estado=='perdida' else 'alert'}">
+    return f"""<article data-start="{html.escape(a.get('start_time',''))}" data-vigente="{1 if estado not in ('ganada','perdida') else 0}" class="card {'ok' if estado=='ganada' else 'bad' if estado=='perdida' else 'alert'}">
 <div class="row"><strong>{html.escape(a.get('player') or a.get('outcome',''))}</strong>
 <span class="odds">@{str(a.get('odds','')).replace('.', ',')}</span></div>
 <div>{html.escape(a.get('outcome',''))} · {html.escape(a.get('bookmaker',''))}</div>
@@ -91,7 +91,7 @@ def _secciones_foto(foto):
         vacio = "<p class='muted'>Foto pendiente de refrescar desde el panel.</p>"
         return vacio, vacio, vacio, vacio
     sen = [f"<p class='muted'>{html.escape(foto.get('signals_note',''))}</p>"]
-    sen.append("<details open><summary>Jugadores en racha extrema "
+    sen.append("<details><summary>Jugadores en racha extrema "
                f"<span class='muted'>({len(foto.get('player_signals',[]))})</span></summary>")
     for s in foto.get("player_signals", []):
         ult = " · ".join(str(v) for v in s.get("last", []))
@@ -133,11 +133,11 @@ def _secciones_foto(foto):
                    f"<div class='muted'>{html.escape(g['league'])} · hora canaria</div></article>")
 
     con = [f"<p class='muted'>{html.escape(foto.get('consult_note',''))}</p>",
-           "<details open><summary>Consultorio estadístico</summary>"]
+           "<details><summary>Consultorio estadístico</summary>"]
     for c in foto.get("consult", []):
         con.append(f"<article class='card'><strong>{html.escape(c['q'])}</strong>"
                    f"<p class='muted'>{html.escape(c['a'])}</p></article>")
-    con.append("</details><details open><summary>Preguntar</summary>")
+    con.append("</details><details><summary>Preguntar</summary>")
     for c in foto.get("questions", []):
         con.append(f"<article class='card'><strong>{html.escape(c['q'])}</strong>"
                    f"<p class='muted'>{html.escape(c['a'])}</p></article>")
@@ -156,13 +156,15 @@ def generar(destino=None):
     overall = rendimiento.get("alerts", {}).get("overall", {})
     ahora = datetime.now(timezone.utc).astimezone(CANARY)
     foto = f"{ahora:%d/%m/%Y %H:%M} (hora canaria)"
+    alertas_gen = _hora(_load("panel-alertas.json").get("generated_at"))
+    foto_gen = _hora(foto_datos.get("as_of"))
 
-    def grupos_html(datos, render):
+    def grupos_html(datos, render, abrir=False):
         if not datos:
             return "<p class='muted'>Nada por ahora.</p>"
         out = []
         for partido, items in datos.items():
-            out.append(f"<details open><summary>{html.escape(partido)} "
+            out.append(f"<details{' open' if abrir else '' }><summary>{html.escape(partido)} "
                        f"<span class='muted'>({len(items)})</span></summary>"
                        + "".join(render(i) for i in items) + "</details>")
         return "".join(out)
@@ -205,11 +207,11 @@ nav button{{flex:1 0 auto;background:none;border:0;color:var(--muted);padding:14
 nav button.activo{{color:var(--lime);font-weight:700}}
 </style></head><body>
 <header><h1>QUILLO <span>LAB</span></h1>
-<div class="sub">Análisis deportivo que se audita solo · Foto de datos: {foto}</div>
+<div class="sub">Análisis deportivo que se audita solo · Página generada: {foto} · Alertas: {alertas_gen} · Señales/NBA/Partidos: {foto_gen}</div>
 <div class="sub">Esto es análisis, no apuestas colocadas. Solo alertas con doble confirmación.</div></header>
 <main>
 <section id="inicio" class="activa"><h2>Alertas vigentes</h2>
-{grupos_html(vig_grupos, lambda a: _tarjeta_alerta(a))}
+{grupos_html(vig_grupos, lambda a: _tarjeta_alerta(a), abrir=True)}
 <div class="kpis"><div class="kpi"><b>{won}-{lost}</b><span>alertas cerradas</span></div>
 <div class="kpi"><b>{roi_txt}</b><span>ROI plano hipotético</span></div>
 <div class="kpi"><b>{len(vigentes)}</b><span>alertas vigentes</span></div></div>
@@ -242,6 +244,11 @@ document.querySelectorAll('section').forEach(s=>s.classList.remove('activa'));
 document.getElementById(b.dataset.t).classList.add('activa');
 document.querySelectorAll('nav button').forEach(x=>x.classList.remove('activo'));
 b.classList.add('activo');window.scrollTo(0,0);}});
+document.querySelectorAll('article[data-vigente="1"]').forEach(c=>{{
+const t=Date.parse(c.dataset.start); if(!isNaN(t)&&t<=Date.now()){{
+c.classList.remove('alert'); const bd=c.querySelector('.badge');
+if(bd) bd.textContent='⌛ Caducada, no apostar · el partido ya empezó';
+}}}});
 </script></body></html>"""
 
     destino = Path(destino) if destino else ROOT / "docs"

@@ -71,6 +71,7 @@ Plan vigente expresado en unidades para poder publicarlo:
 | KPI | Fuente | Bien | Cuándo / dueño |
 |---|---|---|---|
 | Salud sin red | `--health` | OK, 0 fallos | Cada escaneo / operaciones |
+| Frescura de exportaciones | `--health` (edad en horas) | ≤18 h; aviso si falta hora o es vieja, no darla por al día | Cada escaneo / calidad |
 | Duplicados y caducadas vigentes | `--health`, panel | 0 y 0 | Cada escaneo / calidad |
 | Alerta visible en panel antes del partido | Panel «Alertas vigentes» | 100 %, una sola vez | Cada escaneo / operaciones |
 | Resultados contados sin reclamar | Cierre automático + aviso | 100 % en el escaneo siguiente | Cada escaneo / operaciones |
@@ -84,7 +85,8 @@ Plan vigente expresado en unidades para poder publicarlo:
 | ROI plano hipotético con su n | Rendimiento | Solo con n y etiqueta «hipotético» | Semanal / económico |
 | CLV medio con su n | Rendimiento | n creciendo; hoy n=0, no inventar cierre | Semanal / matemáticas |
 | Tests | `python3 -m unittest discover -s tests` | Todos OK (1 omitido conocido) | Tras cada cambio / calidad |
-| Privacidad pre-publicación | Revisión manual | Sin correo, secretos, cantidades de bankroll ni nombre en la copia pública | Antes de publicar / riesgo |
+| Privacidad pre-publicación | Revisión manual | Sin correo, secretos, cantidades de bankroll ni nombre en la copia pública (ojo: README, `panel/README.md`, `fuentes-informacion.md` y notas de `config.json` citan el nombre en la copia privada: excluir o limpiar antes de publicar) | Antes de publicar / riesgo |
+| Textos sin promesa | Revisión manual | Ningún texto dice «valor demostrado», «seguro» ni beneficio; ROI siempre «hipotético» con su n y muestra pequeña si n<50 | Antes de publicar / riesgo+calidad |
 
 ## Checklist semanal (lunes, sesión ya existente)
 
@@ -111,7 +113,8 @@ investigación de los lunes, en este orden y en llano.
       mismo que hace el sistema (casa vigilada, directo, canal de
       alertas, horarios). Si algo cambió, se corrige el texto en la
       misma semana.
-- [ ] Privacidad: nada personal en lo compartido/público.
+- [ ] Privacidad: nada personal en lo compartido/público; revisar
+      los ficheros que citan el nombre antes de copiar a público.
 - [ ] Cierre en llano para el usuario: qué va bien, qué no, y una
       sola decisión pendiente como máximo.
 
@@ -135,3 +138,46 @@ investigación de los lunes, en este orden y en llano.
 - El pacing reparte entre 2 huecos/día y no reserva para el
   escaneo extra del domingo ni para estudios: el semáforo de
   `--health` sí los cuenta como huecos, para avisar antes.
+
+## Auditoría datos/frescura+operaciones (2026-12-16, 20:16 Canarias)
+
+Foto sin red ni gasto (`--health` + exportaciones + SQLite):
+
+- Salud OK; 9 alertas exportadas (1 vigente con respaldo y
+  frecuencia, 8 cerradas), 0 duplicadas, 0 caducadas como vigentes.
+  Exportaciones de hace ~4 h (foto de las 16:21; el siguiente hueco
+  es el escaneo de las 21:15). Estudio del día: 11:17.
+- Presupuesto: 96/250, quedan 154 para 34 huecos (4,5/hueco,
+  semáforo ámbar). El pacing recorta a 4/escaneo; sin extras
+  manuales con red. CLV n=0 (sin cuota de cierre todavía, honesto).
+- Cobertura declarada 5/5 ligas y 5/5 props, pero el histórico
+  evaluado es desigual: Bundesliga y Ligue 1 a 0 evaluaciones y
+  puntos/asistencias/PRA a 0 líneas evaluadas (solo rebotes y
+  triples). La foto del feed (`prop_coverage_snapshots`) sigue sin
+  registrar: la primera prueba real es el escaneo de esta noche;
+  hasta entonces no decir «sin líneas en el feed».
+- Cierre: 456/648 evaluaciones cerradas (352/538 deduplicadas);
+  18 pasadas sin cerrar, todas props NBA sin partido del jugador
+  en el gamelog ESPN (3 partidos, el más viejo del 2026-12-14).
+  Se reintentan al empezar cada escaneo/estudio; si un jugador no
+  jugó, ESPN no lo distingue de un nombre que no casa.
+- Caché ESPN: 133 MB en 4 días y creciendo; los ficheros diarios
+  viejos nunca se releen. Desde esta auditoría, al escribir caché
+  se borran los de hace más de 2 días (`bot/daily_cache.py`, solo
+  patrón `AAAA-MM-DD-*.json`); la limpieza real ocurre en el
+  próximo escaneo/estudio que descargue algo.
+
+Mejoras aplicadas en esta pasada (con tests, cero gasto):
+
+1. `--health` verifica cobertura declarada (5 ligas + 5 props;
+   faltar una es fallo), respaldo de la vigente (`reason` fallo si
+   falta, frecuencia aviso), observación del feed (sin registrar o
+   >48 h = aviso) y evaluaciones pasadas sin cerrar (aviso con n).
+2. Limpieza de caché diaria ESPN (hoy+ayer) en ambos clientes.
+3. Esta foto y los KPI de arriba quedan como referencia semanal.
+
+Pendiente de decisión del director (no tocado): el pacing no
+reserva para el domingo extra ni estudios (deuda ya anotada);
+incluir los domingos bajaría el tope de principio de mes de 4 a 3
+peticiones/escaneo a cambio de repartir exacto. Hoy no cambia
+(4 en ambos cálculos).

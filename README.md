@@ -1,4 +1,4 @@
-# Análisis deportivo del usuario — bot de alertas + panel
+# Análisis deportivo de usuario — bot de alertas + panel
 
 ## Qué hay en este repositorio y cómo trabajar desde GitHub
 
@@ -20,7 +20,7 @@ Este repo privado (`usuario/analisis-apuestas-deportivas`) guarda el
   fuente no se puede exportar; en `panel/README.md` está qué hace, el
   contrato de datos bot → panel y cómo pedir cambios. La versión
   compartida para un amigo es una foto estática que se republica con el
-  toque del usuario tras cada escaneo.
+  toque de usuario tras cada escaneo.
 - **No se sincroniza**: `data/alerts.sqlite`, `data/panel-alertas.json`,
   cachés, estudios generados ni claves. Son datos vivos de Muse.
 
@@ -28,7 +28,7 @@ Este repo privado (`usuario/analisis-apuestas-deportivas`) guarda el
 
 # Bot de análisis deportivo — prototipo de solo alertas
 
-Sistema para el usuario: vigila cuotas de las **cinco grandes ligas de fútbol**
+Sistema para usuario: vigila cuotas de las **cinco grandes ligas de fútbol**
 (LaLiga, Premier League, Bundesliga, Serie A y Ligue 1) y la **NBA** en
 **prepartido** (el plan gratuito de OddsPapi no incluye el directo: ver
 «Limitaciones») y avisa cuando una cuota parece tener valor frente a la
@@ -64,7 +64,7 @@ cd ~/workspace/bot-analisis-deportivo
 python3 main.py --demo          # datos FICTICIOS etiquetados [DEMO]
 python3 -m unittest discover -s tests -v
 python3 main.py --budget-check  # coste en créditos del directo
-python3 main.py --health        # salud sin red ni gasto: exportaciones, duplicados, caducadas, presupuesto
+python3 main.py --health        # salud sin red ni gasto: frescura, duplicados, caducadas, cobertura 5+5, respaldo, cierre, presupuesto
 python3 main.py --list-alerts   # alertas registradas en SQLite
 ```
 
@@ -80,7 +80,8 @@ El modo demo usa equipos inventados para probar la tubería completa
    esperado `EV = prob. justa × cuota − 1` igual o superior al umbral
    (por defecto **+3 %**, configurable en `config.json`), salta la alerta
    con partido, mercado, casa, cuota, probabilidad justa, cuota justa,
-   EV y hora. En directo añade minuto y marcador si la fuente los da.
+   EV y hora. (El camino histórico The Odds API añadía minuto y
+   marcador en directo; el escaneo conectado es prepartido.)
 3. **Registro y CLV**: cada alerta se guarda en SQLite
    (`data/alerts.sqlite`) con hueco para la cuota de cierre y el resultado.
    Al anotar el cierre se calcula el CLV (cuánto mejor fue la cuota
@@ -164,7 +165,7 @@ el pegado del token sin una vía nueva; estos pasos quedan como referencia
 histórica de cómo se creó:
 
 1. En Telegram, habla con **@BotFather** y envía `/newbot`. Te pedirá un
-   nombre y un usuario terminado en `bot` (p. ej. `alertas_deportivas_bot`).
+   nombre y un usuario terminado en `bot` (p. ej. `alertas_usuario_bot`).
 2. BotFather te dará un **token**. Ese token es una contraseña:
    **no lo pegues en el chat** (ni aquí ni en ningún sitio), no va en el
    código ni en `config.json`. Se guardará de forma segura y el programa
@@ -182,9 +183,13 @@ histórica de cómo se creó:
    secreto) o en la variable `TELEGRAM_CHAT_ID`. A partir de ahí, cada
    alerta se enviará a ese chat. Con `--no-telegram` se desactiva.
 
-## El directo a coste cero: polling, no tiempo real
+## El directo a coste cero: polling, no tiempo real (histórico, no cubierto)
 
-Con coste cero el directo será por **consultas periódicas (polling)**,
+> Sección histórica del camino The Odds API. Hoy el directo **no está
+> cubierto**: el plan gratuito de OddsPapi devuelve 403 en partidos
+> empezados y el escaneo conectado es prepartido.
+
+Con coste cero el directo sería por **consultas periódicas (polling)**,
 no tiempo real continuo. La frecuencia real dependerá de la clave/plan
 de datos que se conecte.
 
@@ -205,8 +210,9 @@ y partidos concretos, no las 6 competiciones a la vez todo el día.
 
 ## Casas .es y cobertura: la parte honesta
 
-Las tres casas elegidas están en `config.json` con aliases exactos
-(`Winamax ES`, `DAZN Bet ES`, `YoSports ES`). El alias es exacto a
+La casa vigilada hoy es **solo Winamax ES** (2026-12-16). DAZN Bet y
+YoSports quedan en `config.json` solo como aliases históricos del
+camino The Odds API, sin vigilarse ni en modo sombra. El alias es exacto a
 propósito: una cuota de «Winamax DE» o «Winamax FR» **no** se presenta
 como si fuera la de Winamax .es.
 
@@ -383,7 +389,7 @@ props activas, lo dice y recuerda el estudio manual de frecuencia
 (`--player-hit-rate`).
 
 El estudio incluye además la sección **«Combinadas dobles
->1,50»** (pedido por el usuario el 2026-12-13: busca cuotas por
+>1,50»** (pedido por usuario el 2026-12-13: busca cuotas por
 encima de 1,50 y no le importa combinar dos partidos si la
 estadística es muy favorable). Son pares de selecciones de
 **partidos distintos** (nunca del mismo: estarían correlacionadas
@@ -409,7 +415,7 @@ programados.
 
 ## Precisión de picks (doble confirmación)
 
-Pedido por el usuario el 2026-12-13 («las alertas no terminan de ser
+Pedido por usuario el 2026-12-13 («las alertas no terminan de ser
 precisas»). Antes bastaba EV ≥ +3 % para decir ALERTA, y el modelo
 de props NBA —sin validar— producía EV de +20/+45 % que
 encabezaban el ranking: en el estudio del 2026-12-13 15:12 hubo 6
@@ -624,8 +630,8 @@ bot-analisis-deportivo/
   selecciones cerradas si el 70/30 y Shin baten al método antiguo.
 - Minuto y marcador en directo solo si la fuente los da; el endpoint de
   cuotas no siempre los trae.
-- Mercados reales más allá de `h2h` y cliente de odds-api.io: pendientes
-  de clave/plan y de decisión del usuario.
+- Cliente de odds-api.io (de pago): no implementado; solo con decisión
+  y OK de gasto del usuario.
 - Telegram sin conectar (token rechazado repetidamente): las alertas van
   por el chat de Muse; no pedir repetir el pegado sin una vía nueva.
 - OddsPapi conectado y escaneo real funcionando en prepartido; directo no
@@ -641,7 +647,10 @@ Esto es una herramienta de análisis, no una garantía de beneficio: la
 probabilidad «justa» es una estimación y puede estar equivocada. Si algún
 día se apuesta, solo en operadores con licencia en España, con bankroll
 separado, stakes pequeños según el plan en unidades y límites de pérdida
-diarios y semanales (ver `docs/operaciones-calidad.md`). +18.
+diarios y semanales (ver `docs/operaciones-calidad.md`). +18. El valor
+de las señales aún **no está demostrado** (muestra pequeña, CLV n=0 a
+2026-12-16): ninguna alerta es una recomendación de apostar y nada de
+esto se usa para copiar apuestas a terceros.
 
 ## Sincronización de alertas con el panel (2026-12-14)
 
@@ -684,7 +693,7 @@ escaneo. El cierre manual también acepta ya solo resultado:
 
 ## Precisión medible: cierre total y rendimiento (2026-12-16)
 
-Fase 1 aprobada por el usuario. Al empezar `--scan` y `--estudio` (y a
+Fase 1 aprobada por usuario. Al empezar `--scan` y `--estudio` (y a
 mano con `python3 main.py --close-evaluations`) el bot cierra con ESPN
 gratuito todas las evaluaciones pasadas cerrables, no solo las alertas:
 props NBA por gamelog, partidos NBA (ganador/hándicap/total) y fútbol
@@ -709,7 +718,7 @@ acierto real, CLV medio con su n y aviso de muestra pequeña (n<50).
 
 ## Fase 2: más mercados y equilibrio entre competiciones (2026-12-16)
 
-Aprobada por el usuario («Seguimos» tras la fase 1). Mismo filtro duro,
+Aprobada por usuario («Seguimos» tras la fase 1). Mismo filtro duro,
 mismos umbrales/stakes/reglas de precisión y mismo presupuesto
 OddsPapi: la fase se hizo con payloads simulados y datos guardados,
 sin gastar peticiones.

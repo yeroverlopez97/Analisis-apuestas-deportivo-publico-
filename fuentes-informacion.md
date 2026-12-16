@@ -1,6 +1,6 @@
 # Fuentes de información y datos — bot de análisis deportivo
 
-Investigación realizada el **13 de diciembre de 2026** para el bot del usuario:
+Investigación realizada el **13 de diciembre de 2026** para el bot de usuario:
 solo alertas, arranque a coste cero, cinco grandes ligas de fútbol
 (LaLiga, Premier League, Bundesliga, Serie A y Ligue 1) y NBA, prepartido
 y directo, casas Winamax ES (principal), DAZN Bet ES y YoSports ES, alertas

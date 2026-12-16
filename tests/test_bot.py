@@ -272,9 +272,9 @@ class TestTelegram(unittest.TestCase):
     def test_parse_chat_ids_and_token_not_in_config(self):
         from bot.telegram import parse_chat_ids
         payload = {"result": [{"message": {"chat": {
-            "id": 999, "first_name": "el usuario"}}}]}
+            "id": 999, "first_name": "usuario"}}}]}
         self.assertEqual(parse_chat_ids(payload),
-                         [{"chat_id": "999", "name": "el usuario"}])
+                         [{"chat_id": "999", "name": "usuario"}])
         config = load_config()
         self.assertEqual(config["alert_channel"], "telegram")
         self.assertNotIn("token", {k for k in config["telegram"]

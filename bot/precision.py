@@ -1,6 +1,6 @@
 """Precisión de picks: doble confirmación antes de decir ALERTA.
 
-Pedido por el usuario el 2026-12-13: las alertas no terminaban de ser
+Pedido por usuario el 2026-12-13: las alertas no terminaban de ser
 precisas. El problema era que un solo número (EV >= +3 %) marcaba
 ALERTA, y el modelo de props NBA —sin validar— producía EV de
 +20/+45 % que encabezaban el ranking por encima de picks sharp
@@ -62,6 +62,9 @@ class PrecisionConfig:
     prop_min_sample: int = 18                 # partidos en ventana 20
     prop_frequency_margin: float = 0.08       # frec.20 > implícita + 8 pp
     prop_min_minutes: float = 20.0            # minutos medios de temporada
+    # Igual que en partidos: a <20 min del salto la cuota puede
+    # estar caducada y ya no hay margen para auditar la alerta.
+    prop_min_minutes_to_start: float = 20.0
     prop_max_model_frequency_gap: float = 0.15
     # Mejora 2: frecuencia suavizada Beta(prior,pior) para el EV
     # conservador (15/19 no es 78,9 % seguro) y EV conservador
@@ -210,6 +213,7 @@ def classify_prop_pick(*, model_ev: float, odds: float,
                        sample_20: int = 0,
                        minutes: float | None = None,
                        injury_status: str | None = None,
+                       minutes_to_start: float | None = None,
                        cfg: PrecisionConfig = PrecisionConfig()) -> Assessment:
     """Clasifica una prop NBA: modelo + frecuencia, o no es ALERTA.
 
@@ -262,12 +266,33 @@ def classify_prop_pick(*, model_ev: float, odds: float,
             blockers.append(
                 "el modelo y la frecuencia discrepan mucho "
                 f"({_pct(model_probability)} frente a {_pct(frequency_20)})")
-    if minutes is not None and minutes < cfg.prop_min_minutes:
+    # Fail-closed (auditoría 2026-12-16): sin minutos comprobados
+    # no se puede verificar el mínimo acordado (>=20), así que no
+    # hay ALERTA; antes minutes=None pasaba el filtro en silencio.
+    if minutes is None:
+        blockers.append(
+            "sin minutos esperados comprobados: no se puede "
+            f"verificar el mínimo de {cfg.prop_min_minutes:.0f}")
+    elif minutes < cfg.prop_min_minutes:
         blockers.append(
             f"minutos inestables ({minutes:.0f} de media): rol incierto")
-    if injury_status and injury_status.lower() in (
-            "out", "doubtful", "suspended", "day-to-day",
-            "questionable"):
+    if minutes_to_start is not None and \
+            minutes_to_start < cfg.prop_min_minutes_to_start:
+        blockers.append(
+            "el partido empieza ya: la cuota puede estar caducada "
+            "y no hay margen para auditar la alerta")
+    # El parte puede venir como «Day-To-Day», «day to day»,
+    # «Game Time Decision», «GTD» o «Inactive» según la fuente:
+    # se normaliza antes de comparar, o el veto se escapaba por
+    # formato. «Probable» no veta: es el estado oficial de
+    # «casi seguro que juega», no tocado/duda.
+    injury_key = "-".join(
+        (injury_status or "").strip().lower()
+        .replace("_", " ").split())
+    if injury_key in (
+            "out", "out-for-season", "doubtful", "suspended",
+            "inactive", "day-to-day", "questionable",
+            "game-time-decision", "gtd"):
         blockers.append(
             f"en el parte de lesiones como {injury_status}: "
             "minutos/rol no fiables")

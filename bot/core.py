@@ -131,11 +131,15 @@ def expected_value(fair_probability: float, candidate_odds: float) -> float:
 
 
 def closing_line_value(candidate_odds: float, closing_odds: float) -> float:
-    """CLV aproximado: cuánto mejor fue la cuota alertada que la de cierre.
+    """Ratio crudo contra la cuota de cierre (con margen incluido).
 
-    +0.05 = la cuota de la alerta era un 5 % mejor que la cuota de cierre.
-    Batir el cierre de forma sistemática (CLV > 0) es la métrica principal
-    para validar si las señales tienen ventaja real.
+    +0.05 = la cuota de la alerta era un 5 % mejor que la cuota de
+    cierre CRUDA. Ojo: eso no es ventaja justa, porque la cuota de
+    cierre lleva el margen de la casa (tomar 2,00 y cerrar 1,90/1,90
+    da +5,3 % aquí y 0 % contra la probabilidad justa del 50 %).
+    El CLV que valida el sistema es el justo (cuota tomada ×
+    probabilidad justa de cierre − 1, bot/performance.py); este
+    ratio queda solo para el cierre manual anotado a mano.
     """
     candidate = _validate_odds(candidate_odds, "cuota candidata")
     closing = _validate_odds(closing_odds, "cuota de cierre")

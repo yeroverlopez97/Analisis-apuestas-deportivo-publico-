@@ -213,5 +213,55 @@ class TestCombinadaNoBlanqueaConfirmacion(unittest.TestCase):
         self.assertIn("doble confirmación", a.reason_es)
 
 
+class TestPropFailClosed20261216(unittest.TestCase):
+    """Auditoría matemáticas 2026-12-16: la prop alertaba a 5 min
+    del salto, sin minutos comprobados y con estados de lesión
+    que el veto no reconocía por formato («Game Time Decision»).
+    Los partidos ya bloqueaban lo inminente; las props no."""
+
+    BASE = dict(model_ev=0.206, odds=1.62, model_probability=0.744,
+                frequency_20=15 / 19, frequency_10=0.8,
+                sample_20=19, minutes=24)
+
+    def test_base_sigue_alertando(self):
+        self.assertEqual(
+            classify_prop_pick(**self.BASE).status, "alerta")
+
+    def test_prop_inminente_no_alerta(self):
+        a = classify_prop_pick(**self.BASE, minutes_to_start=5)
+        self.assertEqual(a.status, "cerca")
+        self.assertIn("empieza ya", a.reason_es)
+        # Con margen suficiente sí alerta.
+        self.assertEqual(classify_prop_pick(
+            **self.BASE, minutes_to_start=60).status, "alerta")
+
+    def test_sin_minutos_comprobados_no_alerta(self):
+        a = classify_prop_pick(**{**self.BASE, "minutes": None})
+        self.assertEqual(a.status, "cerca")
+        self.assertIn("sin minutos", a.reason_es)
+
+    def test_veto_lesion_variantes_de_formato(self):
+        for status in ("Game Time Decision", "GTD", "Inactive",
+                       "Out For Season", "day to day",
+                       "QUESTIONABLE ", "day_to_day"):
+            a = classify_prop_pick(**self.BASE, injury_status=status)
+            self.assertEqual(a.status, "cerca", status)
+            self.assertIn("parte de lesiones", a.reason_es)
+
+    def test_probable_no_veta(self):
+        # «Probable» oficial = casi seguro que juega; no es duda.
+        a = classify_prop_pick(**self.BASE, injury_status="Probable")
+        self.assertEqual(a.status, "alerta")
+
+    def test_studyprop_pasa_minutos_para_el_salto(self):
+        prop = StudyProp(
+            player="X", stat="player_rebounds", stat_label="Rebotes",
+            line=2.5, side="under", outcome="Menos de 2,5 rebotes",
+            odds=1.62, projection_mean=1.5, probability=0.744,
+            ev=0.206, frequency_20=15 / 19, frequency_10=0.8,
+            sample_20=19, minutes=24, minutes_to_start=5)
+        self.assertEqual(prop.status, "cerca")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,7 +1,9 @@
 # Panel de análisis deportivo (Muse)
 
-El panel que usa el usuario —Picks de valor, Señales, Consultorio estadístico,
-Preguntar, NBA (equipos y jugadores) y Partidos— es una **app interactiva
+El panel que usa usuario —Picks de valor agrupados por partido/equipo
+sin scroll infinito (alerta primera, resto tras «Ver más»), Señales de
+hoy/madrugada, Consultorio estadístico, Preguntar, NBA (equipos y
+jugadores), Partidos y Rendimiento— es una **app interactiva
 de Muse** (`panel-de-analisis-deportivo`), no un proyecto web normal.
 
 ## Por qué su código fuente no está en este repositorio
@@ -68,9 +70,11 @@ Solo partidos de hoy y de esta madrugada en Picks y Señales.
 ## Versión compartida
 
 `panel-de-analisis-deportivo-compartido` es una foto estática de solo
-lectura para un amigo, con enlace público. No se actualiza sola: tras cada
-escaneo se prepara refrescada y el usuario da el toque para republicar el
-mismo enlace. Sin bankroll ni datos personales.
+lectura para un amigo, con enlace público que abre cualquiera que lo
+tenga. No se actualiza sola: tras cada escaneo se prepara refrescada y
+se republica el mismo enlace (permiso permanente de usuario desde el
+2026-12-16; el toque técnico de aprobación de Muse puede seguir
+apareciendo). Sin bankroll ni datos personales.
 
 ## Cómo cambiar el panel
 
@@ -89,6 +93,8 @@ empezar `--scan`/`--estudio`: cierra con ESPN gratuito props NBA
 fútbol de las cinco ligas. Futuro, aplazado o sin casar queda pendiente
 con motivo en `coverage.pending_reasons`; cancelado e igualdad de
 línea entera son `void` (push).
+
+Ejemplo de forma (cifras ilustrativas, no la foto actual):
 
 ```json
 {

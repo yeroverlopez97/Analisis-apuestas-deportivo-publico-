@@ -123,6 +123,44 @@ def find_played_game(games: list[dict], *, event: str,
     return min(candidates, key=lambda item: item[0])[1]
 
 
+def dnp_void_evidence(games: list[dict], *, start_time,
+                      now: datetime | None = None) -> dict | None:
+    """Evidencia de que el jugador NO jugó el partido de la prop.
+
+    Auditoría 2026-12-16: 10 evaluaciones pasadas quedaban
+    pendientes para siempre porque el jugador no jugó (sin fila
+    en el gamelog). Dejarlas abiertas sesga la calibración: una
+    prop de jugador que no juega se devuelve (void), no es un
+    acierto ni un fallo del modelo.
+
+    Solo hay evidencia segura si se cumplen las dos cosas:
+    1. Ningún partido del gamelog a ±12 h del inicio registrado
+       (si lo hay pero no casa el rival, es ambiguo: no se toca).
+    2. El jugador sí jugó un partido posterior ya terminado
+       (inicio >12 h después y hace >=3,5 h): el gamelog está
+       al día y la ausencia de esa fecha es un DNP, no un retraso
+       de publicación ni un nombre mal casado (el gamelog se
+       pidió por el id del jugador ya identificado).
+    Sin partido posterior (lesión larga, fin de temporada) sigue
+    pendiente: no se inventa el void.
+    """
+    now = now or datetime.now(timezone.utc)
+    start = _parse_time(start_time)
+    if start is None:
+        return None
+    cutoff = now - timedelta(hours=MIN_HOURS_AFTER_START)
+    later = []
+    for game in games or []:
+        date = _parse_time(game.get("date"))
+        if date is None:
+            continue
+        if abs((date - start).total_seconds()) <= 12 * 3600:
+            return None  # jugó cerca de esa hora: ambiguo
+        if date > start + timedelta(hours=12) and date <= cutoff:
+            later.append((date, game))
+    return min(later, key=lambda item: item[0])[1] if later else None
+
+
 def _fmt_value(value: float) -> str:
     return str(int(value)) if float(value).is_integer() else \
         f"{value:.1f}".replace(".", ",")
@@ -205,8 +243,8 @@ def close_nba_player_alerts(conn: sqlite3.Connection, prop_context,
     now = now or datetime.now(timezone.utc)
     pending = _pending_alerts(conn)
     stats = {"pending": len(pending), "closed": 0, "unmatched": 0,
-             "not_finished": 0, "void": 0, "closed_alerts": 0,
-             "details": []}
+             "not_finished": 0, "void": 0, "dnp_void": 0,
+             "closed_alerts": 0, "details": []}
     gamelogs: dict[str, list[dict] | None] = {}
     for item in pending:
         stat = stat_for(item["market"], item["market_family"])
@@ -237,10 +275,39 @@ def close_nba_player_alerts(conn: sqlite3.Connection, prop_context,
                 if games else None)
         value = game.get(stat) if game else None
         if game is None or value is None:
+            # DNP con evidencia (ver dnp_void_evidence): no jugó
+            # ese partido y sí jugó después -> void, como se
+            # devuelve una prop de jugador que no juega. Sin esa
+            # evidencia sigue pendiente, nunca void inventado.
+            evidence = (dnp_void_evidence(
+                games, start_time=item["start_time"], now=now)
+                if game is None and games else None)
+            if evidence is not None:
+                detail = (
+                    "No jugó ese partido: sin fila en el gamelog "
+                    "ESPN a esa fecha y sí jugó después "
+                    f"({str(evidence.get('date'))[:10]}); selección "
+                    "nula (void), no cuenta como ganada ni perdida.")
+                conn.execute(
+                    f"UPDATE {item['table']} SET result = 'void', "
+                    "result_detail = ?, close_note = NULL "
+                    "WHERE id = ?", (detail, item["id"]))
+                stats["closed"] += 1
+                stats["void"] += 1
+                stats["dnp_void"] += 1
+                if item["table"] == "alerts" or \
+                        item.get("status") == "alerta":
+                    stats["closed_alerts"] += 1
+                    stats["details"].append({
+                        "table": item["table"], "id": item["id"],
+                        "player": player, "event": item["event"],
+                        "odds": item["odds"], "result": "void",
+                        "value": None, "line": float(item["line"]),
+                        "side": item["side"], "score": None,
+                        "detail": detail,
+                    })
+                continue
             stats["unmatched"] += 1
-            # Sin fila en el gamelog no se distingue no jugó de
-            # publicación tardía o nombre no casado: queda pendiente
-            # con motivo, nunca void inventado.
             conn.execute(
                 f"UPDATE {item['table']} SET close_note = ? WHERE id = ?",
                 ("sin partido del jugador en el gamelog ESPN "

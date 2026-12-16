@@ -6,17 +6,17 @@
   "live": {
     "enabled": true,
     "poll_interval_seconds": 300,
-    "poll_note": "Con coste cero el directo es por consultas periodicas (polling), NO tiempo real continuo. La frecuencia real depende de la clave/plan de datos y de la guarda de creditos.",
+    "poll_note": "Con coste cero el directo es por consultas periódicas (polling), NO tiempo real continuo. La frecuencia real depende de la clave/plan de datos y de la guarda de créditos.",
     "markets": [
       "h2h"
     ],
-    "markets_note": "En directo se empieza solo con h2h (1X2/ganador) para ahorrar creditos; ampliar mercados multiplica el coste por consulta.",
+    "markets_note": "En directo se empieza solo con h2h (1X2/ganador) para ahorrar créditos; ampliar mercados multiplica el coste por consulta.",
     "only_competitions_with_live_events": true,
     "credit_budget": {
       "monthly_credits": 500,
       "daily_credit_cap": 16,
       "stop_when_exhausted": true,
-      "note": "Plan gratuito de referencia: 500 creditos/mes (verificar al registrarse). La guarda bloquea consultas que superen el tope diario/mensual."
+      "note": "Plan gratuito de referencia: 500 créditos/mes (verificar al registrarse). La guarda bloquea consultas que superen el tope diario/mensual."
     }
   },
   "alert_channel": "telegram",
@@ -26,11 +26,11 @@
     "token_env": "TELEGRAM_BOT_TOKEN",
     "chat_id_env": "TELEGRAM_CHAT_ID",
     "chat_id": "",
-    "note": "El token NUNCA se guarda aqui ni en el codigo: solo variable de entorno / almacenamiento seguro. El chat_id puede ir aqui o en TELEGRAM_CHAT_ID."
+    "note": "El token NUNCA se guarda aquí ni en el código: solo variable de entorno / almacenamiento seguro. El chat_id puede ir aquí o en TELEGRAM_CHAT_ID."
   },
   "ev_threshold": 0.03,
   "precision": {
-    "note": "Pedido por el usuario el 2026-12-13: las alertas no terminaban de ser precisas. ALERTA exige doble confirmacion (bot/precision.py): partido con referencias sharp de acuerdo; prop NBA con modelo Y frecuencia reciente que supere la cuota con margen. Sin confirmacion baja a cerca/observacion. Ranking por calidad (EV capado), no EV bruto. Sesion departamento 2026-12-14 (bajo riesgo, reversible): partido solo ALERTA con doble referencia; props EV conservador >=+5% y <=+15%, margen frecuencia +8pp, muestra >=18, brecha modelo-frecuencia <=15pp, prior Beta(5,5), cuota <=2,20, minutos >=20, Day-To-Day/Questionable nunca ALERTA; combinada patas >=+1% y EV combinado >=+4%. Auditoria 2026-12-16: cada pata de combinada debe pasar ademas la misma doble confirmacion que en solitario (doble referencia de acuerdo, sin veto del modelo, no inminente); combinar no blanquea una pata bloqueada.",
+    "note": "Pedido por usuario el 2026-12-13: las alertas no terminaban de ser precisas. ALERTA exige doble confirmación (bot/precision.py): partido con referencias sharp de acuerdo; prop NBA con modelo Y frecuencia reciente que supere la cuota con margen. Sin confirmación baja a cerca/observación. Ranking por calidad (EV capado), no EV bruto. Sesión departamento 2026-12-14 (bajo riesgo, reversible): partido solo ALERTA con doble referencia; props EV conservador >=+5% y <=+15%, margen frecuencia +8pp, muestra >=18, brecha modelo-frecuencia <=15pp, prior Beta(5,5), cuota <=2,20, minutos >=20, Day-To-Day/Questionable nunca ALERTA; combinada patas >=+1% y EV combinado >=+4%. Auditoría 2026-12-16: cada pata de combinada debe pasar además la misma doble confirmación que en solitario (doble referencia de acuerdo, sin veto del modelo, no inminente); combinar no blanquea una pata bloqueada.",
     "game_min_odds": 1.25,
     "game_max_odds": 3.2,
     "game_max_reference_spread": 0.05,
@@ -42,6 +42,7 @@
     "prop_min_sample": 18,
     "prop_frequency_margin": 0.08,
     "prop_min_minutes": 20,
+    "prop_min_minutes_to_start": 20,
     "prop_max_model_frequency_gap": 0.15,
     "combinada_min_leg_ev": 0.01,
     "quality_ev_cap": 0.12,
@@ -56,7 +57,7 @@
     "min_combined_odds": 1.5,
     "min_leg_fair_probability": 0.65,
     "top": 5,
-    "note": "Pedido por el usuario el 2026-12-13: busca cuotas por encima de 1,50 y no le importa combinar dos partidos si la estadistica es muy favorable. Seccion en el estudio con las mejores combinadas dobles de partidos DISTINTOS (nunca del mismo, por correlacion), cada pata con probabilidad justa >= 65% y cuota total Winamax > 1,50, ordenadas por EV combinado (prob. conjunta = producto de probabilidades justas). Mismo marcado alerta/cerca/sin valor. Combinar multiplica tambien el margen de la casa: solo hay valor si las patas ya estan bien pagadas. En --scan, sin peticiones extra, la mejor combinada entra como alerta registrada si su EV supera el umbral (una por escaneo)."
+    "note": "Pedido por usuario el 2026-12-13: busca cuotas por encima de 1,50 y no le importa combinar dos partidos si la estadística es muy favorable. Sección en el estudio con las mejores combinadas dobles de partidos DISTINTOS (nunca del mismo, por correlación), cada pata con probabilidad justa >= 65% y cuota total Winamax > 1,50, ordenadas por EV combinado (prob. conjunta = producto de probabilidades justas). Mismo marcado alerta/cerca/sin valor. Combinar multiplica también el margen de la casa: solo hay valor si las patas ya están bien pagadas. En --scan, sin peticiones extra, la mejor combinada entra como alerta registrada si su EV supera el umbral (una por escaneo)."
   },
   "bookmakers": [
     {
@@ -97,22 +98,22 @@
     "note": "Proveedor conectado real: OddsPapi (prepartido, winamax.es). 'selected' y bot/providers.py describen el camino histórico The Odds API/demo; el escaneo conectado vive en bot/oddspapi_scan.py y no depende de este campo.",
     "providers": {
       "the_odds_api": {
-        "cost": "gratuito (plan de referencia 500 creditos/mes, verificar al registrarse)",
-        "coverage_note": "Su lista EU muestra Winamax DE y Winamax FR, sin Winamax ES ni DAZN Bet/YoSports a la vista (comprobado en buscador, diciembre 2026). Sirve a coste cero para validar la logica y la referencia/consenso de mercado, pero puede NO dar las cuotas exactas .es de las tres casas elegidas.",
+        "cost": "gratuito (plan de referencia 500 créditos/mes, verificar al registrarse)",
+        "coverage_note": "Su lista EU muestra Winamax DE y Winamax FR, sin Winamax ES ni DAZN Bet/YoSports a la vista (comprobado en buscador, diciembre 2026). Sirve a coste cero para validar la lógica y la referencia/consenso de mercado, pero puede NO dar las cuotas exactas .es de las tres casas elegidas.",
         "api_key_env": "ODDS_API_KEY"
       },
       "odds_api_io": {
         "cost": "de pago",
-        "coverage_note": "Lista Winamax ES, DAZN Bet ES y YoSports ES entre sus casas espanolas, con prepartido y en vivo (comprobado en buscador, diciembre 2026). Es la via probable si se quieren las cuotas exactas .es, pero NO es coste cero.",
+        "coverage_note": "Lista Winamax ES, DAZN Bet ES y YoSports ES entre sus casas españolas, con prepartido y en vivo (comprobado en buscador, diciembre 2026). Es la vía probable si se quieren las cuotas exactas .es, pero NO es coste cero.",
         "api_key_env": "ODDS_API_IO_KEY",
         "status": "TODO: cliente no implementado; requiere clave de pago y decision del usuario."
       },
       "oddspapi": {
         "cost": "gratuito (250 peticiones/mes, sin tarjeta)",
-        "coverage_note": "Verificado en vivo 2026-12-13: catalogo de 326 casas con winamax.es (no DAZN Bet ni YoSports); prepartido con winamax.es y pinnacle en la misma respuesta; directo NO incluido en gratis (HTTP 403 en partidos empezados). Props de jugador en catalogo; en un partido comprobado solo Stake las traia y en otro winamax.es traia rebotes/triples/tapones, casi todas inactivas: cobertura de props Winamax ES irregular, sin confirmar de forma estable.",
+        "coverage_note": "Verificado en vivo 2026-12-13: catálogo de 326 casas con winamax.es (no DAZN Bet ni YoSports); prepartido con winamax.es y pinnacle en la misma respuesta; directo NO incluido en gratis (HTTP 403 en partidos empezados). Props de jugador en catálogo; en un partido comprobado solo Stake las traía y en otro winamax.es traía rebotes/triples/tapones, casi todas inactivas: cobertura de props Winamax ES irregular, sin confirmar de forma estable.",
         "api_key_env": "ODDSPAPI_API_KEY",
         "credential_name": "custom.odds-papi",
-        "status": "conectado con clave gratuita por via segura; escaneo real en bot/oddspapi_scan.py (comando --scan), comparando winamax.es contra pinnacle (de-vig, EV +3%)."
+        "status": "conectado con clave gratuita por vía segura; escaneo real en bot/oddspapi_scan.py (comando --scan), comparando winamax.es contra pinnacle (de-vig, EV +3%)."
       }
     }
   },
@@ -220,7 +221,7 @@
           "label_es": "Puntos + rebotes + asistencias del jugador"
         }
       ],
-      "player_markets_note": "Mercados de jugador ADICIONALES a ganador/handicap/total. Claves estilo The Odds API; la cobertura real por casa .es no esta verificada (ver fuentes-informacion.md)."
+      "player_markets_note": "Mercados de jugador ADICIONALES a ganador/hándicap/total. Claves estilo The Odds API; la cobertura real por casa .es no está verificada (ver fuentes-informacion.md)."
     }
   ],
   "market_labels_es": {
@@ -243,7 +244,7 @@
   },
   "nba_player_props": {
     "enabled": true,
-    "note": "Mejora 2 (2026-12-13): proyeccion temporada+forma reciente (gamelog ESPN), dispersion realista (CV por estadistica, suelo Poisson, binomial negativa en rebotes/asistencias/triples), minutos recientes encogidos y descuento si esta tocado, probabilidad encogida hacia frecuencia suavizada y mercado de la prop, EV conservador como principal. ALERTA solo con doble confirmacion modelo+frecuencia (precision.py). Sin validar todavia: hacen falta selecciones cerradas.",
+    "note": "Mejora 2 (2026-12-13): proyección temporada+forma reciente (gamelog ESPN), dispersión realista (CV por estadística, suelo Poisson, binomial negativa en rebotes/asistencias/triples), minutos recientes encogidos y descuento si está tocado, probabilidad encogida hacia frecuencia suavizada y mercado de la prop, EV conservador como principal. ALERTA solo con doble confirmación modelo+frecuencia (precision.py). Sin validar todavía: hacen falta selecciones cerradas.",
     "ev_threshold": "same_as_global",
     "model": {
       "home_factor": 1.01,
@@ -259,28 +260,28 @@
         10,
         20
       ],
-      "source": "gamelog ESPN sin clave, cache diaria por jugador",
-      "note": "Contexto junto a proyeccion y EV, no senal unica: hit-rate alto con cuota baja puede no tener valor. Comando manual: --player-hit-rate."
+      "source": "gamelog ESPN sin clave, caché diaria por jugador",
+      "note": "Contexto junto a proyección y EV, no señal única: hit-rate alto con cuota baja puede no tener valor. Comando manual: --player-hit-rate."
     },
     "odds_coverage": {
-      "oddspapi_free": "props en catalogo; verificado 2026-12-13 que winamax.es a veces trae rebotes/triples/tapones (casi todo inactivo) y otras veces ninguna: cobertura irregular, el escaneo solo evalua props activas de winamax.es",
+      "oddspapi_free": "props en catálogo; verificado 2026-12-13 que winamax.es a veces trae rebotes/triples/tapones (casi todo inactivo) y otras veces ninguna: cobertura irregular, el escaneo solo evalua props activas de winamax.es",
       "the_odds_api": "mercados player_* por evento, casas seleccionadas (principalmente EE. UU.); sin Winamax ES verificado",
       "odds_api_io": "mercado Player Props de baloncesto verificado, pero de pago; props concretas de casas .es sin verificar"
     }
   },
   "data_sources": {
     "nba_official": {
-      "status": "cliente conectado sin clave (bot/nba_official.py), pero verificado 2026-12-13: CDN HTTP 403 y Stats timeout desde este entorno; ESPN actua de respaldo automatico",
+      "status": "cliente conectado sin clave (bot/nba_official.py), pero verificado 2026-12-13: CDN HTTP 403 y Stats timeout desde este entorno; ESPN actua de respaldo automático",
       "note": "Endpoints publicos de la liga, no API oficial soportada: pueden cambiar/bloquear; fallos controlados.",
-      "cache_dir": "data/cache/nba"
+      "cache_dir": "data/caché/nba"
     },
     "espn_nba": {
-      "status": "respaldo NBA sin clave (bot/espn_nba.py): marcador, clasificacion, lesiones, medias de jugadores y estadisticas de equipo; verificado OK 2026-12-13",
-      "note": "API publica no oficial de ESPN: puede cambiar/bloquear sin aviso. Fallback automatico cuando la NBA oficial falla; la salida registra la fuente. Cache diaria en datos lentos.",
-      "cache_dir": "data/cache/espn-nba"
+      "status": "respaldo NBA sin clave (bot/espn_nba.py): marcador, clasificación, lesiones, medias de jugadores y estadísticas de equipo; verificado OK 2026-12-13",
+      "note": "API publica no oficial de ESPN: puede cambiar/bloquear sin aviso. Fallback automático cuando la NBA oficial falla; la salida registra la fuente. Cache diaria en datos lentos.",
+      "cache_dir": "data/caché/espn-nba"
     },
     "oddspapi": {
-      "status": "conectado (clave gratuita via segura custom.odds-papi); escaneo prepartido winamax.es vs pinnacle; directo no incluido en gratis (403)",
+      "status": "conectado (clave gratuita vía segura custom.odds-papi); escaneo prepartido winamax.es vs pinnacle; directo no incluido en gratis (403)",
       "base_url": "https://api.oddspapi.io/v4",
       "monthly_request_limit": 250,
       "tournaments": {
@@ -321,11 +322,11 @@
           "polymarket"
         ],
         "reference_note": "Pinnacle 70% + Polymarket 30% (mejora 3, 2026-12-13): media ponderada de probabilidades de-vig Shin; antes mediana a partes iguales con de-vig proporcional. Polymarket SOLO referencia informativa, nunca casa donde apostar: sin licencia DGOJ en Espana. Si falta una referencia se sigue con la otra renormalizada; el desacuerdo entre referencias sigue vetando la alerta en precision.py.",
-        "catalog_cache": "data/cache/oddspapi/catalog.json",
+        "catalog_cache": "data/caché/oddspapi/catalog.json",
         "catalog_ttl_days": 30,
-        "fixtures_cache": "data/cache/oddspapi/fixtures.json",
+        "fixtures_cache": "data/caché/oddspapi/fixtures.json",
         "fixtures_cache_ttl_hours": 6,
-        "note": "Fixtures por deporte (sportId 10/11, verificado en vivo 2026-12-13 que /fixtures devuelve tournamentId para filtrar las 6 competiciones): 2 peticiones por escaneo en vez de 6, y con cache de 6 h el segundo escaneo del dia reutiliza la lista y gasta solo en odds. Objetivo <=6 peticiones/escaneo (2 fixtures + hasta 4 odds; con cache, hasta 6 odds). Calculo honesto: 250/mes a 2 escaneos/dia da ~4 peticiones/escaneo en un mes completo (250/30/2=4,16), no 12/dia todo el mes; el tope automatico reparte el presupuesto restante entre los escaneos que quedan del mes y degrada partidos por escaneo cuando hace falta (p. ej. mes completo: 4/escaneo = 2 fixtures + 2 odds, o 4 odds con cache). --scan-max-requests manual salta el tope automatico en --scan.",
+        "note": "Fixtures por deporte (sportId 10/11, verificado en vivo 2026-12-13 que /fixtures devuelve tournamentId para filtrar las 6 competiciones): 2 peticiones por escaneo en vez de 6, y con caché de 6 h el segundo escaneo del día reutiliza la lista y gasta solo en odds. Objetivo <=6 peticiones/escaneo (2 fixtures + hasta 4 odds; con caché, hasta 6 odds). Cálculo honesto: 250/mes a 2 escaneos/día da ~4 peticiones/escaneo en un mes completo (250/30/2=4,16), no 12/día todo el mes; el tope automático reparte el presupuesto restante entre los escaneos que quedan del mes y degrada partidos por escaneo cuando hace falta (p. ej. mes completo: 4/escaneo = 2 fixtures + 2 odds, o 4 odds con caché). --scan-max-requests manual salta el tope automático en --scan.",
         "reference_weights": {
           "pinnacle": 0.7,
           "polymarket": 0.3
@@ -336,12 +337,12 @@
         "window_hours": 36,
         "max_fixtures": 6,
         "output_dir": "estudios",
-        "note": "Modo estudio (--estudio): informe de analisis con el EV de cada seleccion ordenado, marcado alerta (>= umbral) / cerca (0 a umbral, solo contexto, no recomendacion) / sin valor, seccion de combinadas dobles >1,50 de partidos distintos (ver seccion combinadas), props NBA activas de Winamax ES con proyeccion y frecuencia 5/10/20, y lesiones ESPN. Respeta siempre el tope automatico de presupuesto (como --scan) y reutiliza la cache de fixtures; reparte los partidos entre competiciones. Guarda el informe en estudios/AAAA-MM-DD-HHMM.md. No registra alertas ni envia Telegram."
+        "note": "Modo estudio (--estudio): informe de análisis con el EV de cada selección ordenado, marcado alerta (>= umbral) / cerca (0 a umbral, solo contexto, no recomendación) / sin valor, sección de combinadas dobles >1,50 de partidos distintos (ver sección combinadas), props NBA activas de Winamax ES con proyección y frecuencia 5/10/20, y lesiones ESPN. Respeta siempre el tope automático de presupuesto (como --scan) y reutiliza la caché de fixtures; reparte los partidos entre competiciones. Guarda el informe en estudios/AAAA-MM-DD-HHMM.md. No registra alertas ni envía Telegram."
       }
     }
   },
   "football_model": {
-    "note": "Modelo de goles Poisson/Dixon-Coles como segunda confirmacion (veto suave) solo en totales y ambos marcan, tras backtest walk-forward 2026-12-13 (ajuste 2025-26, validacion 2026-27). Nunca crea alertas: baja a observacion si contradice la cuota con margen. ESPN sin clave, cache diaria, sin gasto OddsPapi.",
+    "note": "Modelo de goles Poisson/Dixon-Coles como segunda confirmación (veto suave) solo en totales y ambos marcan, tras backtest walk-forward 2026-12-13 (ajuste 2025-26, validación 2026-27). Nunca crea alertas: baja a observación si contradice la cuota con margen. ESPN sin clave, caché diaria, sin gasto OddsPapi.",
     "enabled": true
   }
 }

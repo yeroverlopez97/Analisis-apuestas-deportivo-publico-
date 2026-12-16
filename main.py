@@ -278,11 +278,11 @@ def main(argv: list[str] | None = None) -> int:
                         help="marcador NBA de hoy: oficial y, si falla, ESPN")
     parser.add_argument("--nba-teams", action="store_true",
                         help="ritmo/eficiencia por equipo; si la oficial falla, "
-                             "clasificacion ESPN (cache diaria)")
+                             "clasificación ESPN (caché diaria)")
     parser.add_argument("--nba-players", action="store_true",
                         help="medias por jugador: oficial y, si falla, ESPN")
     parser.add_argument("--nba-standings", action="store_true",
-                        help="clasificacion NBA (ESPN, cache diaria)")
+                        help="clasificación NBA (ESPN, caché diaria)")
     parser.add_argument("--nba-injuries", action="store_true",
                         help="lesiones NBA por jugador (ESPN, cache diaria)")
     parser.add_argument("--nba-injury-report", action="store_true",
@@ -292,26 +292,26 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--scan", action="store_true",
                         help="escaneo real OddsPapi: winamax.es vs pinnacle")
     parser.add_argument("--estudio", action="store_true",
-                        help="informe de estudio de proximos partidos "
-                             "(EV de cada seleccion, ranking y props)")
+                        help="informe de estudio de próximos partidos "
+                             "(EV de cada selección, ranking y props)")
     parser.add_argument("--estudio-horas", type=float, default=None,
                         help="ventana del estudio en horas (defecto config: 36)")
     parser.add_argument("--estudio-max-fixtures", type=int, default=None,
                         help="maximo de partidos en el estudio")
     parser.add_argument("--competition", choices=sorted(COMPETITIONS),
-                        default=None, help="limitar el escaneo a una competicion")
+                        default=None, help="limitar el escaneo a una competición")
     parser.add_argument("--scan-hours", type=float, default=None,
                         help="ventana de fixtures en horas (defecto config: 48)")
     parser.add_argument("--scan-max-fixtures", type=int, default=None,
                         help="maximo de partidos a mirar por escaneo")
     parser.add_argument("--scan-max-requests", type=int, default=None,
-                        help="maximo de peticiones OddsPapi por escaneo")
+                        help="máximo de peticiones OddsPapi por escaneo")
     parser.add_argument("--player-hit-rate", metavar="JUGADOR", default=None,
                         help="frecuencia de un jugador NBA frente a una linea")
     parser.add_argument("--athlete-id", default=None,
                         help="id ESPN del jugador (alternativa al nombre)")
     parser.add_argument("--stat", choices=sorted(STAT_ALIASES), default="points",
-                        help="estadistica para --player-hit-rate")
+                        help="estadística para --player-hit-rate")
     parser.add_argument("--line", type=float, default=None,
                         help="linea para --player-hit-rate, p. ej. 27.5")
     parser.add_argument("--fetch-chat-ids", action="store_true",
@@ -553,7 +553,7 @@ def main(argv: list[str] | None = None) -> int:
               "(duplicadas en la misma ventana se omiten).")
         notifier = _notifier(config, args)
         if notifier is not None and notifier.dry_run and result.alerts:
-            print("[Telegram dry-run: sin token/chat_id, no se envia nada]")
+            print("[Telegram dry-run: sin token/chat_id, no se envía nada]")
         print_and_store(conn, result.alerts, notifier)
         _export_panel(conn)
         return 0

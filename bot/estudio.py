@@ -5,7 +5,7 @@ de Winamax ES comparadas contra la referencia combinada
 Pinnacle + Polymarket (Polymarket solo referencia informativa).
 
 El estudio NO es una lista de recomendaciones: muestra todas las
-selecciones comparables ordenadas por EV para que el usuario analice.
+selecciones comparables ordenadas por EV para que usuario analice.
 Solo lo que supera el umbral (+3 % por defecto) es «alerta», igual
 que en el escaneo programado; lo que queda entre 0 y el umbral se
 marca «cerca» como contexto, sin presentarlo como apuesta sugerida.

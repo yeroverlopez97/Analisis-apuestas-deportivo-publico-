@@ -384,7 +384,7 @@ class StudySelection:
 class CombinadaDoble:
     """Dos selecciones de partidos distintos combinadas (cuota >1,50).
 
-    Pedido por el usuario el 2026-12-13: no le importa combinar dos
+    Pedido por usuario el 2026-12-13: no le importa combinar dos
     partidos si la estadística es muy favorable. «Muy favorable» se
     traduce en probabilidad justa alta en cada pata (≥65 % por
     defecto, configurable), no en cuota alta: combinar multiplica
@@ -539,7 +539,9 @@ class StudyProp:
             frequency_20=self.frequency_20,
             frequency_10=self.frequency_10,
             sample_20=self.sample_20, minutes=self.minutes,
-            injury_status=self.injury_status, cfg=self.precision_cfg)
+            injury_status=self.injury_status,
+            minutes_to_start=self.minutes_to_start,
+            cfg=self.precision_cfg)
 
     @property
     def status(self) -> str:
