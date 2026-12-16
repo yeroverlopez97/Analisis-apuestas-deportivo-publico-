@@ -1,17 +1,22 @@
 """Genera docs/index.html: página estática QUILLO LAB para GitHub Pages.
 
-Pantallas cortas con pestañas fijas (abajo) y cabecera fija compacta:
-Inicio sin scroll largo (4 botones grandes Alertas/MyMatch/Picks/Señales
-y solo la alerta top visible), resto plegado con «Ver más», tarjetas
-compactas, texto grande y acciones directas de un toque: «Ver respaldo»
-(despliega el porqué) y «Copiar combinada/alerta». Secciones completas:
-Inicio, Picks agrupados, MyMatch (data/mymatch.json), Señales de
-hoy/madrugada, NBA jugadores, Partidos, Consultorio/Preguntar (foto;
-preguntar en vivo sigue en Muse), Historial y Rendimiento.
-Sin bankroll, sin secretos y sin datos personales. Alertas/picks salen de
-data/panel-*.json y estudios/; Señales/NBA/Partidos/Consultorio salen de
-data/pagina-foto.json, que se refresca desde las acciones del panel tras
-cada escaneo. Se sube al repo público; GitHub Pages la sirve tal cual.
+Claridad primero, sin relajar la precisión: lenguaje llano, pantallas
+cortas con pestañas fijas (abajo) y cabecera fija compacta, botones
+grandes de un toque, solo lo importante visible y el resto plegado con
+«Ver más». Inicio explica en tres líneas qué es ALERTA (pasa la doble
+confirmación), OBSERVACIÓN/«cerca» (falla algo: estudiar, no apostar
+como alerta) y SIN VALOR (la cuota no compensa: se descarta). Cada
+sección dice de cuándo son sus datos en hora canaria y hace cuánto se
+tomó la foto (la edad se actualiza en el navegador y avisa si la foto
+es vieja); regenerar la página NO refresca los datos. MyMatch muestra
+la cuota que Winamax DEBE pagar como mínimo (objetivo >1,50 y cuota
+mínima justa), nunca una cuota real inventada: la real no viene en el
+feed y se comprueba a mano en Winamax. Solo se publican alertas de
+Winamax. Sin bankroll, sin secretos y sin datos personales.
+Alertas/picks salen de data/panel-*.json y estudios/;
+Señales/NBA/Partidos/Consultorio salen de data/pagina-foto.json, que
+se refresca desde las acciones del panel tras cada escaneo. Se sube
+al repo público; GitHub Pages la sirve tal cual.
 
 Uso:
     python3 -m bot.pagina_github [directorio_salida]
@@ -21,6 +26,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -44,6 +50,58 @@ def _hora(iso):
         return ""
     dias = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
     return f"{dias[dt.weekday()]} {dt:%d/%m %H:%M} (Canarias)"
+
+
+def _dt(iso):
+    if not iso:
+        return None
+    try:
+        return datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def _frescura(etiqueta, iso, ahora):
+    """«Datos de alertas: hoy 21:16 Canarias · hace 28 min» + aviso si vieja.
+
+    La edad se recalcula en el navegador (data-ts): una foto vieja se
+    nota aunque la página se abra horas después de generarla. Foto de
+    más de 12 h = vieja (los escaneos son mañana y noche); entre 6 y
+    12 h se marca para revisar antes de fiarse de una cuota."""
+    dt = _dt(iso)
+    if dt is None:
+        return (f"<p class='frescura vieja'>⚠️ {html.escape(etiqueta)}: "
+                f"sin fecha conocida; no fiarse hasta el próximo escaneo.</p>")
+    local = dt.astimezone(CANARY)
+    edad_h = (ahora - local).total_seconds() / 3600
+    if edad_h < 1:
+        edad = f"hace {max(0, round(edad_h * 60))} min"
+    elif edad_h < 48:
+        edad = f"hace {edad_h:.1f} h".replace(".", ",")
+    else:
+        edad = f"hace {edad_h / 24:.1f} días".replace(".", ",")
+    clase = " vieja" if edad_h > 12 else " revisar" if edad_h > 6 else ""
+    aviso = (" · ⚠️ foto vieja: espera al próximo escaneo antes de "
+             "fiarte de cuotas" if edad_h > 12 else
+             " · revisa la cuota en Winamax, puede haber cambiado"
+             if edad_h > 6 else "")
+    return (f"<p class='frescura{clase}' data-ts='{html.escape(str(iso))}' "
+            f"data-etiqueta='{html.escape(etiqueta)}'>🕐 Datos de "
+            f"{html.escape(etiqueta)}: {local:%d/%m %H:%M} Canarias · "
+            f"<span class='edad'>{edad}</span>{aviso}</p>")
+
+
+def _leyenda_estados():
+    """Alerta vs observación vs sin valor, en lenguaje llano y corto."""
+    return """<div class="leyenda" aria-label="Qué significa cada estado">
+<div><b>🔔 ALERTA</b> — pasa las <b>dos comprobaciones</b> (valor frente a
+la cuota y confirmación independiente). Es lo único que se presenta
+como pick bueno.</div>
+<div><b>👀 OBSERVACIÓN</b> («cerca») — pinta bien, pero <b>falla algo</b>:
+lesión, minutos inestables o las comprobaciones no coinciden. Para
+estudiar; <b>no apostar como si fuera alerta</b>.</div>
+<div><b>⚪ SIN VALOR</b> — la cuota de Winamax <b>no compensa</b> el riesgo
+estimado. Se descarta y ni siquiera sale en Picks.</div></div>"""
 
 
 def _ver_mas(tarjetas, visibles, etiqueta="Ver más"):
@@ -96,18 +154,25 @@ def _picks_estudio():
 
 def _tarjeta_alerta(a, cerrada=False):
     estado = a.get("estado", "")
-    badge = {"ganada": "✅ Ganada", "perdida": "❌ Perdida"}.get(estado, "🔔 Alerta vigente")
+    badge = {"ganada": "✅ Ganada", "perdida": "❌ Perdida"}.get(
+        estado, "🔔 ALERTA vigente · pasa la doble confirmación")
     respaldo = ""
+    if not cerrada:
+        respaldo += ("<p><b>Por qué es alerta:</b> pasa las dos "
+                     "comprobaciones, no solo una. Comprueba en Winamax "
+                     "que la cuota sigue igual antes de decidir: la de "
+                     "aquí es la de la foto.</p>")
     if a.get("reason"):
         respaldo += f"<p>{html.escape(a['reason'])}</p>"
     if cerrada and a.get("result_detail"):
-        respaldo += f"<p>{html.escape(a['result_detail'])}</p>"
+        respaldo += f"<p><b>Qué pasó:</b> {html.escape(a['result_detail'])}</p>"
     elif a.get("hit_rate"):
         respaldo += f"<p>{html.escape(a['hit_rate'])}</p>"
     cuota = str(a.get('odds', '')).replace('.', ',')
-    copiar = (f"{a.get('player') or a.get('outcome','')} · {a.get('outcome','')} "
-              f"@{cuota} en {a.get('bookmaker','')} · {a.get('event','')} · "
-              f"{_hora(a.get('start_time'))}")
+    copiar = (f"🔔 ALERTA · {a.get('player') or a.get('outcome','')} · "
+              f"{a.get('outcome','')} @{cuota} en {a.get('bookmaker','')} · "
+              f"{a.get('event','')} · {_hora(a.get('start_time'))} · "
+              f"comprobar cuota en Winamax")
     return f"""<article data-start="{html.escape(a.get('start_time',''))}" data-vigente="{1 if estado not in ('ganada','perdida') else 0}" class="card {'ok' if estado=='ganada' else 'bad' if estado=='perdida' else 'alert'}">
 <div class="row"><strong class="grande">{html.escape(a.get('player') or a.get('outcome',''))}</strong>
 <span class="odds">@{cuota}</span></div>
@@ -125,61 +190,98 @@ def _pct(v):
     return f"{v * 100:.1f}%".replace(".", ",") if isinstance(v, (int, float)) else "—"
 
 
+def _cuota_mymatch_txt(cand):
+    """Qué debe pagar Winamax, en llano. Nunca es la cuota real.
+
+    Manda lo más exigente entre el objetivo >1,50 y la cuota mínima
+    justa (1 / probabilidad conjunta prudente). La cuota real de
+    MyMatch no viene en el feed: no se inventa, se mira en Winamax."""
+    minima = cand.get("min_fair_odds")
+    if not isinstance(minima, (int, float)):
+        return ("⚠️ Sin cuota mínima calculada: no vale tal cual, "
+                "espera a la próxima foto.")
+    if minima <= 1.50:
+        return (f"✅ Solo vale si Winamax paga <b>más de 1,50</b>. "
+                f"Su cuota mínima justa es {_num(minima)}, pero manda "
+                f"el objetivo &gt;1,50: si paga 1,50 o menos, no vale.")
+    return (f"✅ Solo vale si Winamax paga <b>{_num(minima)} o más</b> "
+            f"(su cuota mínima justa). Si paga menos, no vale, aunque "
+            f"pase de 1,50.")
+
+
 def _tarjeta_mymatch(cand):
     patas, lineas_copiar = [], []
     for leg in cand.get("legs", []):
-        f = lambda w: f"{leg[w]['hits']}/{leg[w]['sample']}"
         ult = "-".join(str(v) for v in leg.get("last_values", []))
         patas.append(
             f"<div class='pata'><div class='row'><strong>{html.escape(leg['player'])}"
             f" ({html.escape(leg['team'])})</strong>"
             f"<span class='odds'>{_pct(leg.get('prob'))}</span></div>"
-            f"<div>{html.escape(leg.get('label_es', ''))} · más de {_num(leg.get('line'))}</div>"
-            f"<div class='muted'>5/10/20: {f('freq5')} · {f('freq10')} · {f('freq20')} · "
-            f"{_num((leg.get('minutes') or {}).get('last10'))} min · "
-            f"{html.escape(str(leg.get('injury_status', '')))} · últ.10: {ult}</div></div>")
+            f"<div>{html.escape(leg.get('label_es', ''))}</div>"
+            f"<div class='muted'>Lo hizo en {leg['freq20']['hits']} de "
+            f"{leg['freq20']['sample']} últimos partidos · "
+            f"{leg['freq10']['hits']} de {leg['freq10']['sample']} en los "
+            f"últimos 10 · {_num((leg.get('minutes') or {}).get('last10'))} "
+            f"min de media · {html.escape(str(leg.get('injury_status', '')))}"
+            f"<br>Últimos 10 valores: {ult}</div></div>")
         lineas_copiar.append(
-            f"- {leg['player']} ({leg['team']}): {leg.get('label_es','')} "
-            f"más de {_num(leg.get('line'))}")
+            f"- {leg['player']} ({leg['team']}): {leg.get('label_es','')}")
     avisos = "".join(f"<p class='muted'>Aviso: {html.escape(w)}</p>"
                      for w in cand.get("warnings", []))
     rango = cand.get("joint_range") or [None, None]
-    respaldo = (f"<p>Conjunta conservadora {_pct(cand.get('joint_probability'))} · "
-                f"rango {_pct(rango[0])}-{_pct(rango[1])} · producto de referencia "
-                f"{_pct(cand.get('joint_product_reference'))} · pata débil: "
+    minima = cand.get("min_fair_odds")
+    debe_pagar = (">1,50" if isinstance(minima, (int, float))
+                  and minima <= 1.50 else f"≥{_num(minima)}")
+    respaldo = (f"<p><b>Probabilidad prudente de que entren todas: "
+                f"{_pct(cand.get('joint_probability'))}</b> (rango "
+                f"{_pct(rango[0])}–{_pct(rango[1])}; ya lleva descuento "
+                f"porque al ser el mismo partido, ritmo o paliza pueden "
+                f"tumbar varias patas a la vez). Pata más débil: "
                 f"{html.escape((cand.get('weakest_leg') or {}).get('player', ''))} "
                 f"{html.escape((cand.get('weakest_leg') or {}).get('label_es', ''))} "
-                f"({_pct((cand.get('weakest_leg') or {}).get('prob'))}). "
-                f"La cuota MyMatch no viene en el feed: comprobar en Winamax que "
-                f"paga &gt;1,50 y ≥ cuota mínima justa {_num(cand.get('min_fair_odds'))}.</p>"
+                f"({_pct((cand.get('weakest_leg') or {}).get('prob'))}).</p>"
+                f"<p>El número grande <b>no es la cuota real</b>: es lo "
+                f"mínimo que Winamax debe pagar. La cuota real no viene "
+                f"en los datos y no se inventa; mírala en Winamax con "
+                f"estas líneas exactas (si solo ofrece un logro más "
+                f"alto, esta combinada ya no vale tal cual).</p>"
                 + avisos)
     copiar = (f"MyMatch · {cand.get('event','')} · {_hora(cand.get('start_time'))}\n"
               + "\n".join(lineas_copiar)
-              + f"\nCuota mínima justa: {_num(cand.get('min_fair_odds'))} "
-                f"(objetivo >1,50, comprobar en Winamax)")
+              + f"\nSolo vale si Winamax paga {debe_pagar} "
+                f"(cuota mínima justa {_num(minima)}; la real no viene "
+                f"en los datos, comprobar en Winamax)")
     return (f"<article data-start=\"{html.escape(cand.get('start_time', ''))}\" "
             f"data-vigente=\"1\" class='card alert'>"
             f"<div class='row'><strong class='grande'>{html.escape(cand.get('event', ''))}</strong>"
-            f"<span class='odds'>≥{_num(cand.get('min_fair_odds'))}</span></div>"
+            f"<span class='odds'>{debe_pagar}</span></div>"
             f"<div class='muted'>{_hora(cand.get('start_time'))} · "
-            f"{len(cand.get('legs', []))} patas · conjunta "
-            f"{_pct(cand.get('joint_probability'))}</div>"
+            f"{len(cand.get('legs', []))} patas · entran todas: "
+            f"{_pct(cand.get('joint_probability'))} prudente · el número "
+            f"grande es lo que debe pagar Winamax, no su cuota real</div>"
+            f"<div class='badge'>{_cuota_mymatch_txt(cand)}</div>"
             + "".join(patas)
             + _botones_respaldo_copiar(respaldo, copiar, 'Copiar combinada')
             + "</article>")
 
 
-def _seccion_mymatch(datos):
+def _seccion_mymatch(datos, ahora=None):
+    ahora = ahora or datetime.now(timezone.utc).astimezone(CANARY)
     """Combinadas MyMatch desde data/mymatch.json (foto, caducidad viva).
 
     Solo la candidata top visible; el resto plegado tras «Ver más»."""
     if not datos:
-        return ("<p class='muted'>Foto MyMatch pendiente: generar con "
-                "<code>python3 main.py --mymatch</code> (ESPN, sin gasto "
-                "OddsPapi).</p>")
-    out = [f"<p class='muted'>Foto {_hora(datos.get('generated_at'))} · "
-           f"{datos.get('games_considered', 0)} partidos hoy/madrugada.</p>",
-           "<details class='vermas'><summary>Cómo leerlo</summary>"
+        return ("<p class='muted'>Foto MyMatch pendiente de generar "
+                "(ESPN, sin gasto OddsPapi).</p>")
+    out = [_frescura("MyMatch", datos.get("generated_at"), ahora),
+           "<p class='llano'>Varias patas fáciles del <b>mismo partido</b>. "
+           "Cada tarjeta dice <b>cuánto debe pagar Winamax como "
+           "mínimo</b> para que valga; su cuota real no viene en los "
+           "datos y <b>no se inventa</b>: mírala en Winamax antes de "
+           "decidir.</p>",
+           f"<p class='muted'>{datos.get('games_considered', 0)} partidos "
+           f"de hoy y esta madrugada mirados.</p>",
+           "<details class='vermas'><summary>Cómo se calcula (detalle)</summary>"
            f"<p class='muted'>{html.escape(datos.get('method_note', ''))}</p>"
            f"<p class='muted'>{html.escape(datos.get('risk_note', ''))}</p></details>"]
     tarjetas = [_tarjeta_mymatch(c) for c in datos.get("candidates", [])]
@@ -217,7 +319,7 @@ def _secciones_foto(foto):
             f"<article class='card'><div class='row'><strong>{html.escape(s['player'])}</strong>"
             f"<span class='odds'>{s['hits']}/{s['sample']} · {_num(s['pct'])}%</span></div>"
             f"<div>{html.escape(s['direction'])} {_num(s['line'])} {html.escape(s['stat'])} · {html.escape(s['team'])}</div>"
-            f"<div class='muted'>Próximo: {html.escape(s.get('next',''))} (Canarias) · últ.10: {ult}</div></article>")
+            f"<div class='muted'>Próximo partido: {html.escape(s.get('next',''))} (Canarias) · últimos 10 valores: {ult}</div></article>")
     equipos = []
     for s in foto.get("team_signals", []):
         equipos.append(
@@ -232,7 +334,10 @@ def _secciones_foto(foto):
             f"<span class='odds'>{s['out']} fuera · {s['doubt']} duda</span></div>"
             f"<div class='muted'>Faltan ≈{_num(s.get('missing_points'))} pts y ≈{_num(s.get('missing_minutes'))} min · {html.escape(s.get('players',''))}</div>"
             f"<div class='muted'>Próximo: {html.escape(s.get('next',''))} (Canarias)</div></article>")
-    sen = (f"<p class='muted'>{html.escape(foto.get('signals_note',''))}</p>"
+    sen = ("<p class='llano'>Rachas y tendencias para <b>mirar</b>, no "
+           "picks: una señal sola <b>nunca es alerta</b>. Alerta solo con "
+           "doble confirmación y cuota de Winamax.</p>"
+           f"<p class='muted'>{html.escape(foto.get('signals_note',''))}</p>"
            + grupo("🔥 Jugadores en racha extrema", jugadores)
            + grupo("📈 Tendencias de equipo", equipos)
            + grupo("🩹 Lesiones NBA que pesan", lesiones))
@@ -243,10 +348,11 @@ def _secciones_foto(foto):
         filas_nba.append(
             f"<article class='card'><div class='row'><strong>{i+1}. {html.escape(p['name'])}</strong>"
             f"<span class='odds'>{_num(p['points'])} pts</span></div>"
-            f"<div class='muted'>{html.escape(p['team'])} · {_num(p['rebounds'])} reb · {_num(p['assists'])} ast · "
-            f"{_num(p['threes'])} triples · PRA {_num(pra)} · {_num(p['minutes'])} min</div></article>")
-    nba = ("<p class='muted'>Medias de temporada ESPN por puntos. Ficha completa "
-           "con 1 vs 1 y frecuencias 5/10/20 en el panel de Muse.</p>"
+            f"<div class='muted'>{html.escape(p['team'])} · {_num(p['rebounds'])} rebotes · {_num(p['assists'])} asistencias · "
+            f"{_num(p['threes'])} triples · puntos+rebotes+asistencias {_num(pra)} · {_num(p['minutes'])} min</div></article>")
+    nba = ("<p class='muted'>Medias de temporada ESPN, ordenados por "
+           "puntos. Ficha completa con 1 contra 1 y frecuencias de los "
+           "últimos 5/10/20 partidos en el panel de Muse.</p>"
            + _ver_mas(filas_nba, 5, "Ver más jugadores"))
 
     filas_par = []
@@ -272,20 +378,31 @@ def _secciones_foto(foto):
 
 def generar(destino=None):
     foto_datos = _load("pagina-foto.json")
+    ahora = datetime.now(timezone.utc).astimezone(CANARY)
     senales_html, nba_html, partidos_html, consultorio_html = _secciones_foto(foto_datos)
     mymatch_datos = _load("mymatch.json")
-    mymatch_html = _seccion_mymatch(mymatch_datos)
+    mymatch_html = _seccion_mymatch(mymatch_datos, ahora)
     n_mymatch = len(mymatch_datos.get("candidates", []))
-    alertas = _load("panel-alertas.json").get("alerts", [])
+    alertas_datos = _load("panel-alertas.json")
+    # Winamax solo en la página pública: cualquier otra casa no sale.
+    alertas = [a for a in alertas_datos.get("alerts", [])
+               if "winamax" in str(a.get("bookmaker", "")).lower()]
     rendimiento = _load("panel-rendimiento.json")
     vigentes = [a for a in alertas if a.get("vigencia") == "vigente"]
     cerradas = [a for a in alertas if a.get("vigencia") == "cerrada"]
     titulo_estudio, grupos = _picks_estudio()
+    # Dentro de cada partido, la alerta primero; luego observaciones.
+    for partido in grupos:
+        grupos[partido].sort(key=lambda l: 0 if "🔔" in l else 1)
+    n_alerta = sum("🔔" in l for items in grupos.values() for l in items)
+    n_obs = sum(len(items) for items in grupos.values()) - n_alerta
     overall = rendimiento.get("alerts", {}).get("overall", {})
-    ahora = datetime.now(timezone.utc).astimezone(CANARY)
     foto = f"{ahora:%d/%m/%Y %H:%M} (hora canaria)"
-    alertas_gen = _hora(_load("panel-alertas.json").get("generated_at"))
+    alertas_gen = _hora(alertas_datos.get("generated_at"))
     foto_gen = _hora(foto_datos.get("as_of"))
+    frescura_alertas = _frescura("alertas", alertas_datos.get("generated_at"), ahora)
+    frescura_foto = _frescura("señales/NBA/partidos", foto_datos.get("as_of"), ahora)
+    frescura_rend = _frescura("rendimiento", rendimiento.get("generated_at"), ahora)
 
     def grupos_html(datos, render, abrir_primero=False, visibles=3):
         if not datos:
@@ -304,13 +421,54 @@ def generar(destino=None):
         hist_grupos.setdefault(a.get("event", ""), []).append(a)
 
     def pick_html(linea):
+        """Tarjeta llana: quién, qué, cuota grande y estado sin jerga.
+
+        El detalle técnico (proyección, EV, motivo) queda en el
+        respaldo, traducido: EV conservador = ventaja estimada
+        prudente frente a la cuota, no ganancia segura."""
         alerta = "🔔" in linea
-        limpio = linea.replace("🔔 ALERTA", "ALERTA")
-        principal, _, resto = limpio.partition(" (")
-        respaldo = f"<p>{html.escape(resto.rstrip(')'))}</p>" if resto else ""
-        return (f"<article class='card {'alert' if alerta else ''}'>"
-                f"<p class='pick'>{html.escape(principal)}</p>"
-                + _botones_respaldo_copiar(respaldo, limpio, 'Copiar pick')
+        partes = [p.strip() for p in linea.split(" · ")]
+        # Formato estudio: liga · partido · jugador · mercado @cuota ·
+        # proyección · EV · estado · confianza (motivo)
+        if len(partes) >= 8:
+            jugador, mercado = partes[2], partes[3]
+            m = re.search(r"@\s*([\d.,]+)", mercado)
+            cuota = m.group(1) if m else ""
+            mercado = re.sub(r"\s*@\s*[\d.,]+", "", mercado)
+            datos = " · ".join(partes[4:6])
+            confianza, _, motivo = partes[7].partition(" (")
+            motivo = motivo.rstrip(")")
+        else:  # formato desconocido: no inventar, enseñar tal cual
+            jugador, mercado, cuota, datos = linea, "", "", ""
+            confianza, motivo = "", ""
+        if alerta:
+            badge = "🔔 ALERTA · pasa la doble confirmación"
+            porque = ("Pasa las dos comprobaciones: hay valor frente a "
+                      "la cuota de Winamax y una confirmación "
+                      "independiente lo respalda.")
+        else:
+            badge = "👀 OBSERVACIÓN · no es alerta, no apostar como tal"
+            porque = ("Pinta bien, pero falla algo y por eso NO es "
+                      "alerta. Está aquí para estudiarlo, no como "
+                      "recomendación.")
+        respaldo = f"<p><b>Por qué está así:</b> {porque}</p>"
+        if motivo:
+            respaldo += f"<p>{html.escape(motivo)}</p>"
+        if datos:
+            respaldo += (f"<p class='muted'>Datos: {html.escape(datos)}. "
+                         f"«EV conservador» es la ventaja estimada "
+                         f"prudente frente a la cuota; no es ganancia "
+                         f"segura.</p>")
+        copiar = (f"{badge.split(' · ')[0]} · {jugador} · {mercado} "
+                  f"@{cuota} en Winamax ES · comprobar cuota en Winamax")
+        return (f"<article class='card {'alert' if alerta else 'obs'}'>"
+                f"<div class='row'><strong class='grande'>"
+                f"{html.escape(jugador)}</strong>"
+                f"<span class='odds'>@{html.escape(cuota)}</span></div>"
+                f"<div>{html.escape(mercado)} · Winamax ES</div>"
+                f"<div class='badge'>{badge}"
+                f"{' · ' + html.escape(confianza) if confianza else ''}</div>"
+                + _botones_respaldo_copiar(respaldo, copiar, 'Copiar pick')
                 + "</article>")
 
     # Inicio: solo la alerta top visible; el resto tras «Ver más».
@@ -319,7 +477,9 @@ def generar(destino=None):
                                   "Ver más alertas")
     else:
         inicio_alertas = ("<p class='card'>Sin alertas vigentes ahora. "
-                          "Solo salen con doble confirmación.</p>")
+                          "No se fuerza ninguna: solo salen cuando pasan "
+                          "la doble confirmación. Mira Picks para ver qué "
+                          "quedó en observación y por qué.</p>")
 
     won, lost = overall.get("won", 0), overall.get("lost", 0)
     roi = overall.get("roi_flat")
@@ -344,14 +504,20 @@ h2{{font-size:20px;margin:8px 0}}
 .row{{display:flex;justify-content:space-between;gap:12px;align-items:baseline}}
 .grande{{font-size:20px}}.odds{{color:var(--lime);font-weight:800;font-size:21px;white-space:nowrap}}
 .muted{{color:var(--muted);font-size:14px}}.badge{{color:var(--amber);font-weight:700;margin-top:4px}}
+.card.obs{{border-style:dashed}}
+.llano{{font-size:16px;margin:6px 0}}
+.frescura{{color:var(--muted);font-size:14px;margin:4px 0}}
+.frescura.revisar{{color:var(--amber);font-weight:700}}
+.frescura.vieja{{color:var(--red);font-weight:800}}
+.leyenda{{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:10px 0;display:grid;gap:8px;font-size:15px}}
 .pick{{margin:2px 0}}
 .pata{{border-top:1px solid var(--line);padding:7px 0 2px;margin-top:7px}}
 .grandes{{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0 4px}}
-.grandes button{{min-height:64px;font-size:19px;font-weight:800;border-radius:16px;border:1px solid var(--line);background:var(--card);color:var(--text);cursor:pointer;padding:8px}}
+.grandes button{{min-height:72px;font-size:20px;font-weight:800;border-radius:16px;border:1px solid var(--line);background:var(--card);color:var(--text);cursor:pointer;padding:10px}}
 .grandes button small{{display:block;font-size:13px;font-weight:600;color:var(--muted)}}
 .grandes button:active{{border-color:var(--lime)}}
 .acciones{{display:flex;gap:8px;margin-top:10px}}
-.accion{{flex:1;min-height:52px;font-size:17px;font-weight:800;border-radius:12px;border:1px solid var(--lime);background:#1b261b;color:var(--lime);cursor:pointer;padding:8px}}
+.accion{{flex:1;min-height:56px;font-size:17px;font-weight:800;border-radius:12px;border:1px solid var(--lime);background:#1b261b;color:var(--lime);cursor:pointer;padding:10px}}
 .accion.copiar{{background:var(--lime);color:#10200c}}
 .respaldo{{border-top:1px dashed var(--line);margin-top:10px;padding-top:4px;font-size:15px}}
 details.grupo,details.vermas{{margin:8px 0}}
@@ -359,49 +525,54 @@ summary{{font-weight:800;font-size:17px;padding:14px 12px;cursor:pointer;backgro
 summary::-webkit-details-marker{{display:none}}
 summary::after{{content:" ▾";color:var(--lime)}}
 details[open]>summary::after{{content:" ▴"}}
-details.vermas>summary{{text-align:center;color:var(--lime);min-height:52px}}
+details.vermas>summary{{text-align:center;color:var(--lime);min-height:56px}}
 .kpis{{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}}
 .kpi{{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px;text-align:center}}
 .kpi b{{font-size:21px;display:block}}.kpi span{{color:var(--muted);font-size:12px}}
 nav{{position:fixed;bottom:0;left:0;right:0;z-index:10;background:#10150f;border-top:1px solid var(--line);display:flex;overflow-x:auto}}
-nav button{{flex:1 0 auto;min-height:60px;background:none;border:0;border-top:3px solid transparent;color:var(--muted);padding:10px 12px;font-size:15px;font-weight:700;cursor:pointer;white-space:nowrap}}
+nav button{{flex:1 0 auto;min-height:64px;background:none;border:0;border-top:3px solid transparent;color:var(--muted);padding:12px 14px;font-size:16px;font-weight:700;cursor:pointer;white-space:nowrap}}
 nav button.activo{{color:var(--lime);border-top-color:var(--lime)}}
 button:focus-visible,summary:focus-visible{{outline:3px solid var(--amber);outline-offset:2px}}
 #toast{{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);background:var(--lime);color:#10200c;font-weight:800;font-size:17px;padding:12px 20px;border-radius:999px;display:none;z-index:20}}
 </style></head><body>
-<header><h1>QUILLO <span>LAB</span></h1><span class="foto">Foto {foto} · Alertas: {alertas_gen}</span></header>
+<header><h1>QUILLO <span>LAB</span></h1><span class="foto">Página {foto} · Alertas: {alertas_gen}</span></header>
 <main>
 <section id="inicio" class="activa">
 <div class="grandes">
-<button type="button" data-goto="inicio">🔔 Alertas<small>{len(vigentes)} vigente(s) · doble confirmación</small></button>
-<button type="button" data-goto="mymatch">🎯 MyMatch<small>{n_mymatch} combinada(s) NBA</small></button>
-<button type="button" data-goto="picks">⭐ Picks<small>del último estudio</small></button>
-<button type="button" data-goto="senales">📈 Señales<small>hoy y madrugada</small></button>
+<button type="button" data-goto="inicio">🔔 Alertas<small>{len(vigentes)} vigente(s) · lo único «bueno»</small></button>
+<button type="button" data-goto="mymatch">🎯 MyMatch<small>{n_mymatch} combinada(s) NBA por comprobar</small></button>
+<button type="button" data-goto="picks">⭐ Picks<small>{n_alerta} alerta(s) · {n_obs} en observación</small></button>
+<button type="button" data-goto="senales">📈 Señales<small>rachas de hoy y madrugada</small></button>
 </div>
+{frescura_alertas}
 <h2>🔔 Alerta top</h2>
 {inicio_alertas}
-<div class="kpis"><div class="kpi"><b>{won}-{lost}</b><span>alertas cerradas</span></div>
-<div class="kpi"><b>{roi_txt}</b><span>ROI plano hipotético</span></div>
-<div class="kpi"><b>{len(vigentes)}</b><span>alertas vigentes</span></div></div>
-<p class="muted">Análisis, no apuestas colocadas. Muestra pequeña: orienta, no demuestra ventaja.</p></section>
-<section id="picks"><h2>⭐ Picks del último estudio</h2><p class="muted">{html.escape(titulo_estudio)}</p>
-{grupos_html(grupos, pick_html, abrir_primero=True)}
-<p class="muted">«Cerca» es observación para estudiar, no recomendación. ALERTA solo con doble confirmación.</p></section>
+{_leyenda_estados()}
+<div class="kpis"><div class="kpi"><b>{won}-{lost}</b><span>alertas cerradas (ganadas-perdidas)</span></div>
+<div class="kpi"><b>{roi_txt}</b><span>rendimiento hipotético a stake plano</span></div>
+<div class="kpi"><b>{len(vigentes)}</b><span>alertas vigentes ahora</span></div></div>
+<p class="muted">Esto es análisis, no apuestas colocadas. Solo cuotas de Winamax. Muestra pequeña: orienta, no demuestra ventaja.</p></section>
+<section id="picks"><h2>⭐ Picks del último estudio</h2>
+<p class="muted">{html.escape(titulo_estudio)} · {n_alerta} alerta(s) y {n_obs} en observación. Lo «sin valor» se descarta y no sale aquí.</p>
+{_leyenda_estados()}
+{grupos_html(grupos, pick_html, abrir_primero=True, visibles=2)}</section>
 <section id="mymatch"><h2>🎯 MyMatch · mismo partido NBA</h2>{mymatch_html}</section>
-<section id="senales"><h2>📈 Señales</h2><p class="muted">Foto: {foto_gen}</p>{senales_html}</section>
-<section id="nba"><h2>🏀 NBA · Jugadores</h2>{nba_html}</section>
-<section id="partidos"><h2>📅 Partidos</h2>{partidos_html}</section>
-<section id="consultorio"><h2>🧮 Consultorio y Preguntar</h2>{consultorio_html}</section>
+<section id="senales"><h2>📈 Señales</h2>{frescura_foto}{senales_html}</section>
+<section id="nba"><h2>🏀 NBA · Jugadores</h2>{frescura_foto}{nba_html}</section>
+<section id="partidos"><h2>📅 Partidos</h2>{frescura_foto}{partidos_html}</section>
+<section id="consultorio"><h2>🧮 Consultorio y Preguntar</h2>{frescura_foto}{consultorio_html}</section>
 <section id="historial"><h2>🗂 Historial de alertas</h2>
-<p class="muted">Cerradas: {won} ganadas · {lost} perdidas. Toca un partido para verlas.</p>
-{grupos_html(hist_grupos, lambda a: _tarjeta_alerta(a, cerrada=True))}</section>
+{frescura_alertas}
+<p class="muted">Cerradas: {won} ganadas · {lost} perdidas. Toca un partido para verlas y qué pasó en cada una.</p>
+{grupos_html(hist_grupos, lambda a: _tarjeta_alerta(a, cerrada=True), visibles=2)}</section>
 <section id="rendimiento"><h2>📊 Rendimiento honesto</h2>
+{frescura_rend}
 <div class="kpis"><div class="kpi"><b>{won}-{lost}</b><span>ganadas-perdidas</span></div>
-<div class="kpi"><b>{roi_txt}</b><span>ROI plano</span></div>
-<div class="kpi"><b>n={overall.get('clv_n', 0)}</b><span>CLV medido</span></div></div>
-<p class="muted">{html.escape(overall.get('small_sample_warning',''))}. El CLV solo cuenta con foto de cuota ≤60 min antes del inicio; nunca se inventa.</p>
-<p class="muted">Cobertura: {rendimiento.get('coverage',{}).get('evaluations_deduped_closed','—')} evaluaciones cerradas de {rendimiento.get('coverage',{}).get('evaluations_deduped_total','—')} deduplicadas.</p>
-<p class="muted">Foto generada {foto} · Alertas: {alertas_gen} · Señales/NBA/Partidos: {foto_gen}. Sin datos personales en esta página.</p></section>
+<div class="kpi"><b>{roi_txt}</b><span>rendimiento hipotético a stake plano</span></div>
+<div class="kpi"><b>n={overall.get('clv_n', 0)}</b><span>cuotas de cierre comparadas</span></div></div>
+<p class="llano">En llano: con tan pocas alertas cerradas, el resultado <b>orienta pero no demuestra</b> que haya ventaja. {html.escape(overall.get('small_sample_warning',''))}.</p>
+<p class="muted">La comparación con la cuota de cierre solo cuenta si hay foto de la cuota ≤60 min antes del inicio; nunca se inventa. Evaluaciones cerradas: {rendimiento.get('coverage',{}).get('evaluations_deduped_closed','—')} de {rendimiento.get('coverage',{}).get('evaluations_deduped_total','—')} sin duplicados.</p>
+<p class="muted">Página generada {foto}. Ojo: generar la página no refresca los datos; cada sección dice de cuándo es su foto en hora canaria. Sin datos personales en esta página.</p></section>
 </main>
 <nav aria-label="Secciones">
 <button class="activo" data-t="inicio">Inicio</button><button data-t="picks">Picks</button>
@@ -430,6 +601,18 @@ catch(e){{const t=document.createElement('textarea');t.value=texto;
 document.body.appendChild(t);t.select();document.execCommand('copy');t.remove();}}
 const toast=document.getElementById('toast');toast.style.display='block';
 setTimeout(()=>toast.style.display='none',1800);}});
+function refrescarEdad(){{
+document.querySelectorAll('.frescura[data-ts]').forEach(p=>{{
+const t=Date.parse(p.dataset.ts); if(isNaN(t)) return;
+const h=(Date.now()-t)/3600000, edad=p.querySelector('.edad');
+if(edad) edad.textContent=h<1?'hace '+Math.max(0,Math.round(h*60))+' min'
+:h<48?'hace '+h.toFixed(1).replace('.',',')+' h'
+:'hace '+(h/24).toFixed(1).replace('.',',')+' días';
+p.classList.toggle('vieja',h>12); p.classList.toggle('revisar',h>6&&h<=12);
+if(h>12&&!p.dataset.avisado){{p.dataset.avisado='1';
+p.insertAdjacentText('beforeend',' · ⚠️ foto vieja: espera al próximo escaneo antes de fiarte de cuotas');}}
+}});}}
+refrescarEdad(); setInterval(refrescarEdad,60000);
 document.querySelectorAll('article[data-vigente="1"]').forEach(c=>{{
 const t=Date.parse(c.dataset.start); if(!isNaN(t)&&t<=Date.now()){{
 c.classList.remove('alert'); const bd=c.querySelector('.badge');
