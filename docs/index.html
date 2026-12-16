@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QUILLO LAB — Análisis deportivo que se audita solo</title>
+<style>
+:root{--bg:#0b0f0c;--card:#151b16;--text:#eef3ee;--muted:#9db3a2;--lime:#b6f09c;--amber:#f5c86b;--red:#f08c8c;--line:#263128}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,sans-serif;padding-bottom:76px}
+header{padding:20px 16px 8px}h1{margin:0;font-size:26px;letter-spacing:.5px}h1 span{color:var(--lime)}
+.sub{color:var(--muted);margin-top:4px}main{padding:8px 16px;max-width:720px;margin:auto}
+section{display:none}section.activa{display:block}h2{font-size:19px;margin:14px 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:8px 0}
+.card.alert{border-color:var(--lime)}.card.ok{border-left:4px solid var(--lime)}.card.bad{border-left:4px solid var(--red)}
+.row{display:flex;justify-content:space-between;gap:12px}.odds{color:var(--lime);font-weight:700;font-size:18px}
+.muted{color:var(--muted);font-size:14px}.badge{color:var(--amber);font-weight:600;margin-top:6px}
+details{margin:10px 0}summary{font-weight:700;padding:10px 4px;cursor:pointer;position:sticky;top:0;background:var(--bg)}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;text-align:center}
+.kpi b{font-size:22px;display:block}.kpi span{color:var(--muted);font-size:13px}
+nav{position:fixed;bottom:0;left:0;right:0;background:#10150f;border-top:1px solid var(--line);display:flex}
+nav button{flex:1;background:none;border:0;color:var(--muted);padding:14px 4px;font-size:15px;cursor:pointer}
+nav button.activo{color:var(--lime);font-weight:700}
+</style></head><body>
+<header><h1>QUILLO <span>LAB</span></h1>
+<div class="sub">Análisis deportivo que se audita solo · Foto de datos: 16/12/2026 19:25 (hora canaria)</div>
+<div class="sub">Esto es análisis, no apuestas colocadas. Solo alertas con doble confirmación.</div></header>
+<main>
+<section id="inicio" class="activa"><h2>Alertas vigentes</h2>
+<details open><summary>Boston Celtics vs Washington Wizards <span class='muted'>(1)</span></summary><article class="card alert">
+<div class="row"><strong>AJ Dybantsa</strong>
+<span class="odds">@1,64</span></div>
+<div>Más de 5,5 rebotes · Winamax ES</div>
+<div class="muted">NBA · Boston Celtics vs Washington Wizards · jue 17/12 00:00 (Canarias)</div>
+<div class="badge">🔔 Alerta vigente · confianza alta</div>
+<p class="muted">frecuencia 80,0% frente a 61,0% que exige la cuota; EV conservador +14,8% (el menor entre modelo y frecuencia)</p><p class='muted'>Superó 5,5 rebotes en 16 de 20 de sus últimos 20 partidos (últimos 5: 4 de 5, últimos 10: 9 de 10)</p></article></details>
+<div class="kpis"><div class="kpi"><b>6-2</b><span>alertas cerradas</span></div>
+<div class="kpi"><b>+34,5%</b><span>ROI plano hipotético</span></div>
+<div class="kpi"><b>1</b><span>alertas vigentes</span></div></div>
+<p class="muted">Muestra pequeña: orienta, no demuestra ventaja. Sin bankroll ni datos personales en esta página.</p></section>
+<section id="picks"><h2>Picks del último estudio</h2><p class="muted">Estudio de partidos · mié 16/12 11:17 (hora canaria)</p>
+<details open><summary>Boston Celtics vs Washington Wizards <span class='muted'>(7)</span></summary><article class='card alert'><p>NBA · Boston Celtics vs Washington Wizards · AJ Dybantsa · Más de 5,5 rebotes @ 1,64 · proyección 7,8 · EV conservador +14,8% (modelo +18,1%) · ALERTA · confianza alta (frecuencia 80,0% frente a 61,0% que exige la cuota; EV conservador +14,8% (el menor entre modelo y frecuencia))</p></article><article class='card '><p>NBA · Boston Celtics vs Washington Wizards · Mitchell Robinson · Menos de 7,5 rebotes @ 1,70 · proyección 6,2 · EV conservador +16,3% (modelo +16,3%) · cerca · confianza baja (el modelo y la frecuencia discrepan mucho (68,4% frente a 85,0%); minutos inestables (19 de media): rol incierto; EV conservador +16,3% demasiado alto para un modelo sin validar: firma probable de error del modelo, queda en observación)</p></article><article class='card '><p>NBA · Boston Celtics vs Washington Wizards · Bilal Coulibaly · Menos de 0,5 triples @ 2,25 · proyección 0,8 · EV conservador +16,2% (modelo +16,2%) · cerca · confianza baja (cuota larga (2.25): en props el error del modelo se multiplica; queda en observación; en los últimos 10 solo 40,0%: la forma reciente contradice el pick; EV conservador +16,2% demasiado alto para un modelo sin validar: firma probable de error del modelo, queda en observación)</p></article><article class='card '><p>NBA · Boston Celtics vs Washington Wizards · Payton Pritchard · Menos de 2,5 triples @ 2,00 · proyección 2,1 · EV conservador +13,3% (modelo +17,8%) · cerca · confianza baja (en el parte de lesiones como Day-To-Day: minutos/rol no fiables)</p></article><article class='card '><p>NBA · Boston Celtics vs Washington Wizards · Will Riley · Menos de 0,5 triples @ 2,25 · proyección 0,6 · EV conservador +11,8% (modelo +11,8%) · cerca · confianza baja (cuota larga (2.25): en props el error del modelo se multiplica; queda en observación; en los últimos 10 solo 40,0%: la forma reciente contradice el pick; minutos inestables (13 de media): rol incierto)</p></article><article class='card '><p>NBA · Boston Celtics vs Washington Wizards · Will Riley · Menos de 2,5 rebotes @ 1,50 · proyección 1,4 · EV conservador +10,0% (modelo +14,7%) · cerca · confianza baja (minutos inestables (13 de media): rol incierto)</p></article><article class='card '><p>NBA · Boston Celtics vs Washington Wizards · Kyshawn George · Más de 2,5 triples @ 2,20 · proyección 2,7 · EV conservador +6,2% (modelo +6,2%) · cerca · confianza baja (EV del modelo +6,2%: para props se exige ≥ 8,0% (modelo sin validar))</p></article></details><details open><summary>Indiana Pacers vs Golden State Warriors <span class='muted'>(3)</span></summary><article class='card '><p>NBA · Indiana Pacers vs Golden State Warriors · Brandin Podziemski · Más de 2,5 triples @ 2,10 · proyección 2,9 · EV conservador +14,3% (modelo +14,3%) · cerca · confianza baja (el modelo y la frecuencia discrepan mucho (54,4% frente a 70,0%))</p></article><article class='card '><p>NBA · Indiana Pacers vs Golden State Warriors · Gui Santos · Menos de 0,5 triples @ 2,35 · proyección 0,9 · EV conservador +5,6% (modelo +5,6%) · cerca · confianza baja (EV del modelo +5,6%: para props se exige ≥ 8,0% (modelo sin validar); cuota larga (2.35): en props el error del modelo se multiplica; queda en observación; la frecuencia reciente (50,0%) no supera con margen lo que exige la cuota (42,6%); en los últimos 10 solo 40,0%: la forma reciente contradice el pick)</p></article><article class='card '><p>NBA · Indiana Pacers vs Golden State Warriors · Draymond Green · Menos de 0,5 triples @ 2,00 · proyección 0,6 · EV conservador +5,4% (modelo +5,4%) · cerca · confianza baja (EV del modelo +5,4%: para props se exige ≥ 8,0% (modelo sin validar); la frecuencia reciente (55,0%) no supera con margen lo que exige la cuota (50,0%); en los últimos 10 solo 40,0%: la forma reciente contradice el pick; en el parte de lesiones como Day-To-Day: minutos/rol no fiables)</p></article></details>
+<p class="muted">«Cerca» es observación para estudiar, no recomendación. ALERTA solo con doble confirmación.</p></section>
+<section id="historial"><h2>Historial de alertas</h2>
+<details open><summary>Cleveland Cavaliers vs San Antonio Spurs <span class='muted'>(3)</span></summary><article class="card ok">
+<div class="row"><strong>James Harden</strong>
+<span class="odds">@2,1</span></div>
+<div>Más de 2,5 triples · Winamax ES</div>
+<div class="muted">NBA · Cleveland Cavaliers vs San Antonio Spurs · mié 16/12 01:00 (Canarias)</div>
+<div class="badge">✅ Ganada · confianza alta</div>
+<p class="muted">frecuencia 60,0% frente a 47,6% que exige la cuota; EV conservador +10,9% (el menor entre modelo y frecuencia)</p><p class='muted'>Hizo 3 triples en 36 min (gamelog ESPN, evento 401910115); la selección más de 2,5 triples quedó ganada. Marcador Cleveland Cavaliers vs San Antonio Spurs: 113-117.</p></article><article class="card ok">
+<div class="row"><strong>Meleek Thomas</strong>
+<span class="odds">@1,66</span></div>
+<div>Menos de 3,5 rebotes · Winamax ES</div>
+<div class="muted">NBA · Cleveland Cavaliers vs San Antonio Spurs · mié 16/12 01:00 (Canarias)</div>
+<div class="badge">✅ Ganada · confianza media</div>
+<p class="muted">frecuencia 70,0% frente a 60,2% que exige la cuota; EV conservador +5,1% (el menor entre modelo y frecuencia)</p><p class='muted'>Hizo 2 rebotes en 17 min (gamelog ESPN, evento 401910115); la selección menos de 3,5 rebotes quedó ganada. Marcador Cleveland Cavaliers vs San Antonio Spurs: 113-117.</p></article><article class="card ok">
+<div class="row"><strong>Jarrett Allen</strong>
+<span class="odds">@1,92</span></div>
+<div>Más de 7,5 rebotes · Winamax ES</div>
+<div class="muted">NBA · Cleveland Cavaliers vs San Antonio Spurs · mié 16/12 01:00 (Canarias)</div>
+<div class="badge">✅ Ganada · confianza alta</div>
+<p class="muted">frecuencia 65,0% frente a 52,1% que exige la cuota; EV conservador +8,8% (el menor entre modelo y frecuencia)</p><p class='muted'>Hizo 12 rebotes en 32 min (gamelog ESPN, evento 401910115); la selección más de 7,5 rebotes quedó ganada. Marcador Cleveland Cavaliers vs San Antonio Spurs: 113-117.</p></article></details><details open><summary>Detroit Pistons vs Brooklyn Nets <span class='muted'>(1)</span></summary><article class="card ok">
+<div class="row"><strong>Mikel Brown</strong>
+<span class="odds">@1,74</span></div>
+<div>Menos de 2,5 rebotes · Winamax ES</div>
+<div class="muted">NBA · Detroit Pistons vs Brooklyn Nets · mar 15/12 00:00 (Canarias)</div>
+<div class="badge">✅ Ganada · confianza alta</div>
+<p class="muted">frecuencia 75,0% frente a 57,5% que exige la cuota; EV conservador +9,0% (el menor entre modelo y frecuencia)</p><p class='muted'>Hizo 2 rebotes en 31 min (gamelog ESPN, evento 401910105); la selección menos de 2,5 rebotes quedó ganada. Marcador Detroit Pistons vs Brooklyn Nets: 106-108.</p></article></details><details open><summary>San Antonio Spurs vs LA Clippers <span class='muted'>(1)</span></summary><article class="card ok">
+<div class="row"><strong>Rui Hachimura</strong>
+<span class="odds">@1,7</span></div>
+<div>Más de 4,5 rebotes · Winamax ES</div>
+<div class="muted">NBA · San Antonio Spurs vs LA Clippers · lun 14/12 00:00 (Canarias)</div>
+<div class="badge">✅ Ganada · confianza media</div>
+<p class="muted">frecuencia 70,0% frente a 58,8% que exige la cuota; EV conservador +10,8% (el menor entre modelo y frecuencia)</p><p class='muted'>Superó 4,5 rebotes en 14 de 20 de sus últimos 20 partidos (últimos 5: 3 de 5, últimos 10: 7 de 10)</p></article></details><details open><summary>Chicago Bulls vs Houston Rockets <span class='muted'>(2)</span></summary><article class="card ok">
+<div class="row"><strong>Tre Jones</strong>
+<span class="odds">@1,64</span></div>
+<div>Menos de 0,5 triples · Winamax ES</div>
+<div class="muted">NBA · Chicago Bulls vs Houston Rockets · dom 13/12 23:00 (Canarias)</div>
+<div class="badge">✅ Ganada · confianza media</div>
+<p class="muted">frecuencia 70,0% frente a 61,0% que exige la cuota; EV conservador +9,3% (el menor entre modelo y frecuencia)</p><p class='muted'>No superó 0,5 triples en 14 de 20 de sus últimos 20 partidos (últimos 5: 4 de 5, últimos 10: 8 de 10)</p></article><article class="card bad">
+<div class="row"><strong>Alperen Sengun</strong>
+<span class="odds">@1,82</span></div>
+<div>Más de 0,5 triples · Winamax ES</div>
+<div class="muted">NBA · Chicago Bulls vs Houston Rockets · dom 13/12 23:00 (Canarias)</div>
+<div class="badge">❌ Perdida · confianza alta</div>
+<p class="muted">frecuencia 75,0% frente a 54,9% que exige la cuota; EV conservador +9,1% (el menor entre modelo y frecuencia)</p><p class='muted'>Superó 0,5 triples en 15 de 20 de sus últimos 20 partidos (últimos 5: 2 de 5, últimos 10: 7 de 10)</p></article></details><details open><summary>Brooklyn Nets vs Boston Celtics <span class='muted'>(1)</span></summary><article class="card bad">
+<div class="row"><strong>Mikel Brown</strong>
+<span class="odds">@1,62</span></div>
+<div>Menos de 2,5 rebotes · Winamax ES</div>
+<div class="muted">NBA · Brooklyn Nets vs Boston Celtics · dom 13/12 20:00 (Canarias)</div>
+<div class="badge">❌ Perdida · confianza alta</div>
+<p class="muted">frecuencia 78,9% (15 de 19) frente a 61,7% que exige la cuota; EV conservador +8,5%</p><p class='muted'>Hizo 5 rebotes (gamelog ESPN, evento 401910098); la selección menos de 2,5 falló.</p></article></details></section>
+<section id="rendimiento"><h2>Rendimiento honesto</h2>
+<div class="kpis"><div class="kpi"><b>6-2</b><span>ganadas-perdidas</span></div>
+<div class="kpi"><b>+34,5%</b><span>ROI plano</span></div>
+<div class="kpi"><b>n=0</b><span>CLV medido</span></div></div>
+<p class="muted">muestra pequeña (n=8 &lt; 50): orienta, no demuestra ventaja. El CLV solo cuenta con foto de cuota ≤60 min antes del inicio; nunca se inventa.</p>
+<p class="muted">Cobertura: 352 evaluaciones cerradas de 538 deduplicadas.</p></section>
+</main>
+<nav>
+<button class="activo" data-t="inicio">Inicio</button><button data-t="picks">Picks</button>
+<button data-t="historial">Historial</button><button data-t="rendimiento">Rendimiento</button></nav>
+<script>
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+document.querySelectorAll('section').forEach(s=>s.classList.remove('activa'));
+document.getElementById(b.dataset.t).classList.add('activa');
+document.querySelectorAll('nav button').forEach(x=>x.classList.remove('activo'));
+b.classList.add('activo');window.scrollTo(0,0);});
+</script></body></html>
