@@ -1,6 +1,6 @@
 """Combinadas MyMatch (mismo partido NBA, líneas bajas de logro).
 
-Estilo pedido el 2026-12-16: 3-5 patas del mismo partido, líneas bajas
+Estilo pedido el 2026-12-16: 4-5 patas del mismo partido, líneas bajas
 solo de puntos, rebotes o asistencias,
 porcentajes muy altos aunque la cuota sea baja, cuota total objetivo
 >1,50. Solo análisis: nunca coloca apuestas ni registra apuestas de
@@ -9,9 +9,14 @@ nadie.
 Fuente: ESPN gratuito con caché diaria (marcador, medias, lesiones y
 gamelog). NO gasta OddsPapi y el feed no trae la cuota MyMatch de
 Winamax, así que nunca se inventa: cada candidata lleva su cuota
-mínima justa (1 / probabilidad conjunta conservadora) y solo tendría
-sentido si Winamax ofrece >= esa cuota y >1,50, comprobado a mano en
-Winamax con las líneas exactas (o el logro inmediatamente inferior).
+mínima justa (1 / probabilidad conjunta conservadora), una cuota real
+ESTIMADA de Winamax y el aviso de valor. Calibración con foto real
+2026-12-16: combinada de 3 patas con cuota justa ~1,52 pagaba 1,39 en
+Winamax (recorte ~x0,97 por pata por el margen de la casa). Por eso
+ya no se proponen 3 patas seguras que no llegan a 1,50: se añaden
+patas (4-5) hasta apuntar a cuota estimada >1,50. Ojo: llegar a
+>1,50 no es tener valor; solo hay valor si la cuota real de Winamax
+alcanza la mínima justa, comprobado a mano con las líneas exactas.
 
 Método honesto:
 - Una pata solo entra si en sus últimos 20 partidos superó la línea
@@ -61,7 +66,7 @@ STAT_DEFS = {
 # y en apuestas MyMatch publicadas por Winamax (2026-12-16):
 # puntos salta de 5 en 5 (4,5/9,5/14,5/19,5/24,5/29,5/34,5) y
 # rebotes/asistencias van 2,5/4,5/6,5/9,5/12,5/14,5 (12,5
-# confirmado en la app el 2026-12-16). NO hay líneas
+# confirmado por el usuario en la app el 2026-12-16). NO hay líneas
 # intermedias tipo 12,5/16,5 puntos ni 3,5/5,5
 # rebotes en MyMatch: proponerlas era inventar una línea que no se
 # puede buscar. El feed OddsPapi/PropLine no trae el MyMatch de
@@ -116,6 +121,10 @@ METHOD_NOTE = (
     "80%, mezcla 20/10), no la frecuencia bruta. Conjunta = producto "
     "como referencia, descontado por correlación del mismo partido; "
     "cuota mínima justa = 1/probabilidad conjunta conservadora. "
+    "Cuota real estimada Winamax = cuota justa x 0,97 por pata "
+    "(recorte calibrado con foto real 2026-12-16: justa ~1,52 "
+    "pagaba 1,39 con 3 patas); se proponen 4-5 patas para apuntar "
+    "a estimada >1,50, porque 3 patas seguras se quedaban en ~1,39. "
     "Compatibilidad conservadora Winamax: solo puntos/rebotes/"
     "asistencias simples, una pata por jugador; sin "
     "puntos+rebotes+asistencias ni triples. " + LADDER_NOTE
@@ -123,10 +132,12 @@ METHOD_NOTE = (
 RISK_NOTE = (
     "Riesgo: la frecuencia pasada no garantiza nada (rival, paliza, "
     "faltas, rol y minutos mueven varias patas a la vez) y combinar "
-    "multiplica el margen de la casa. La cuota MyMatch de Winamax no "
-    "viene en el feed y no se inventa: comprobarla en Winamax y solo "
-    "tendría sentido si ofrece >= la cuota mínima justa y >1,50 con "
-    "estos escalones exactos. Si Winamax no trae ese escalón para "
+    "multiplica el margen de la casa. La cuota estimada es una "
+    "estimación calibrada, no la cuota real: comprobarla en Winamax. "
+    "Pasar de 1,50 no significa valor: solo hay valor si la cuota "
+    "real alcanza la cuota mínima justa; con el recorte habitual lo "
+    "normal es que quede por debajo (sin valor, estilo de cuota "
+    "baja). Si Winamax no trae ese escalón para "
     "ese jugador o solo trae el superior, esta candidata ya no vale "
     "tal cual. Análisis, "
     "no apuesta colocada ni recomendación automática."
@@ -142,11 +153,18 @@ class MyMatchConfig:
     min_minutes_season: float = 20.0
     min_minutes_recent10: float = 18.0
     max_players_per_team: int = 8
-    min_legs: int = 3
+    min_legs: int = 4
     max_legs: int = 5
     target_odds: float = 1.50
-    # Conjunta conservadora objetivo: 1/0,67 ~= 1,49-1,50 de cuota justa.
-    target_joint: float = 0.67
+    # Cuota real estimada objetivo (tras recorte Winamax): >1,50 con
+    # margen, sin bajar la conjunta a una moneda al aire.
+    target_estimated_odds: float = 1.55
+    min_estimated_odds: float = 1.51
+    max_estimated_odds: float = 1.70
+    min_joint: float = 0.50
+    # Recorte observado foto real 2026-12-16: justa ~1,52 -> 1,39
+    # en 3 patas, es decir ~x0,97 por pata.
+    winamax_haircut_per_leg: float = 0.97
 
     @classmethod
     def from_dict(cls, raw: dict | None) -> "MyMatchConfig":
@@ -192,8 +210,15 @@ def conservative_probability(hits5: int, sample5: int,
     return max(0.50, min(0.95, prob))
 
 
-def joint_estimate(probs: list[float]) -> dict:
-    """Producto de referencia + descuento por correlación mismo partido."""
+def joint_estimate(probs: list[float],
+                   haircut_per_leg: float = 0.97) -> dict:
+    """Producto + correlación + cuota real estimada tras recorte.
+
+    Recorte calibrado 2026-12-16 con foto real de el usuario: 3 patas
+    (Huerter +4,5 pts, Brooks +9,5 pts, Ausar +4,5 reb) con cuota
+    justa ~1,52 pagaban 1,39 en Winamax: 1,39/1,52 ~= 0,914 ~=
+    0,97**3. Se aplica x0,97 por pata como estimación, con rango.
+    """
     product = 1.0
     for p in probs:
         product *= p
@@ -202,12 +227,23 @@ def joint_estimate(probs: list[float]) -> dict:
     joint = product * factor
     low = product * 0.90
     high = min(min(probs) if probs else 1.0, product * 1.03)
+    fair = 1.0 / joint if joint else None
+    haircut = haircut_per_leg ** n
+    estimated = fair * haircut if fair else None
     return {
         "joint_probability": round(joint, 4),
         "joint_product_reference": round(product, 4),
         "joint_range": [round(low, 4), round(max(low, high), 4)],
         "correlation_factor": round(factor, 4),
-        "min_fair_odds": round(1.0 / joint, 2) if joint else None,
+        "min_fair_odds": round(fair, 2) if fair else None,
+        "estimated_winamax_odds": (round(estimated, 2)
+                                   if estimated else None),
+        "estimated_odds_range": (
+            [round(estimated * 0.97, 2), round(estimated * 1.03, 2)]
+            if estimated else None),
+        "winamax_haircut_factor": round(haircut, 4),
+        "ev_at_estimated_odds": (round(joint * estimated - 1, 4)
+                                 if estimated else None),
     }
 
 
@@ -356,17 +392,29 @@ def leg_options(player: dict, games: list[dict],
     return kept
 
 
-def _combo_score(legs: list[dict], joint: float, cfg: MyMatchConfig) -> float:
-    if joint <= cfg.target_joint + 0.01:
-        score = joint
-    else:  # demasiado segura para la cuota objetivo >1,50: penaliza
-        score = cfg.target_joint + 0.01 - (joint - cfg.target_joint - 0.01) * 1.5
-    score += 0.015 * (len(legs) - 3)  # estilo 4-5 patas más bajas
+def _combo_score(legs: list[dict], estimate: dict,
+                 cfg: MyMatchConfig) -> float:
+    """Puntúa apuntando a cuota estimada >1,50 sin regalar conjunta.
+
+    Antes se apuntaba a conjunta ~67% (justa ~1,47) y Winamax pagaba
+    ~1,39: no servía. Ahora manda la cuota estimada tras recorte:
+    ideal ~1,55; por debajo de 1,51 se penaliza fuerte (no llega) y
+    por encima de ~1,65 también (conjunta demasiado baja).
+    """
+    estimated = estimate["estimated_winamax_odds"] or 0
+    joint = estimate["joint_probability"]
+    score = -abs(estimated - cfg.target_estimated_odds) * 2.0
+    if estimated < cfg.min_estimated_odds:
+        score -= (cfg.min_estimated_odds - estimated) * 6.0
+    if estimated > 1.65:
+        score -= (estimated - 1.65) * 3.0
+    score += joint * 0.35  # a igual cuota, más probabilidad manda
+    score -= 0.03 * (len(legs) - 4)  # cada pata extra multiplica margen
     score += 0.01 * (sum(min(1.0, l["line_ratio"]) for l in legs) / len(legs))
     weakest = min(l["prob"] for l in legs)
-    score += 0.10 * weakest  # sin pata débil aunque la conjunta empate
-    if weakest < 0.88:
-        score -= (0.88 - weakest) * 0.50
+    score += 0.10 * weakest
+    if weakest < 0.86:
+        score -= (0.86 - weakest) * 0.50
     teams = Counter(l["team"] for l in legs)
     score -= 0.004 * sum(c * (c - 1) // 2 for c in teams.values())
     stats = Counter(l["stat"] for l in legs)
@@ -377,13 +425,13 @@ def _combo_score(legs: list[dict], joint: float, cfg: MyMatchConfig) -> float:
 
 def build_candidate(game: dict, pool: list[dict],
                     cfg: MyMatchConfig) -> dict | None:
-    """Mejor combinada 3-5 patas del partido, o None si no da el nivel."""
+    """Mejor combinada 4-5 patas que apunte a cuota estimada >1,50."""
     teams = {game["away"]["team"], game["home"]["team"]}
     # Pool acotado y equilibrado por equipo para enumerar sin explotar.
     bounded: list[dict] = []
     for team in teams:
         legs = sorted((l for l in pool if l["team"] == team),
-                      key=lambda l: l["prob"], reverse=True)[:9]
+                      key=lambda l: l["prob"], reverse=True)[:12]
         bounded.extend(legs)
     best: tuple[float, list[dict], dict] | None = None
     for size in range(cfg.min_legs, cfg.max_legs + 1):
@@ -399,9 +447,16 @@ def build_candidate(game: dict, pool: list[dict],
                 continue
             if Counter(l["stat"] for l in legs).get("player_points", 0) > 3:
                 continue
-            estimate = joint_estimate([l["prob"] for l in legs])
-            score = _combo_score(list(legs),
-                                 estimate["joint_probability"], cfg)
+            estimate = joint_estimate(
+                [l["prob"] for l in legs],
+                haircut_per_leg=cfg.winamax_haircut_per_leg)
+            if (estimate["estimated_winamax_odds"]
+                    < cfg.min_estimated_odds
+                    or estimate["estimated_winamax_odds"]
+                    > cfg.max_estimated_odds
+                    or estimate["joint_probability"] < cfg.min_joint):
+                continue  # no llega a >1,50 estimado o conjunta floja
+            score = _combo_score(list(legs), estimate, cfg)
             if best is None or score > best[0]:
                 best = (score, list(legs), estimate)
     if best is None:
@@ -417,25 +472,36 @@ def build_candidate(game: dict, pool: list[dict],
         f"({weakest['prob']:.0%} conservador, "
         f"{weakest['freq20']['hits']}/{weakest['freq20']['sample']} "
         "en últimos 20).",
-        "Cuota MyMatch Winamax no disponible en el feed: comprobar en "
-        f"Winamax; solo tendría sentido si ofrece >= "
-        f"{estimate['min_fair_odds']:.2f} (cuota mínima justa) y "
-        f">{cfg.target_odds:.2f}, con estos escalones exactos."
-        .replace(".", ","),
+        "Cuota real estimada en Winamax ~"
+        f"{_fmt(estimate['estimated_winamax_odds'])} (rango "
+        f"{_fmt(estimate['estimated_odds_range'][0])}-"
+        f"{_fmt(estimate['estimated_odds_range'][1])}), estimada con "
+        "el recorte observado (justa ~1,52 pagaba 1,39 con 3 "
+        "patas); comprobar la real en Winamax con estos escalones "
+        "exactos.",
+        "Aviso de valor: pasar de 1,50 no es tener valor. Solo hay "
+        f"valor si Winamax paga >= {_fmt(estimate['min_fair_odds'])} "
+        "(cuota mínima justa); a la cuota estimada el EV sería "
+        f"{estimate['ev_at_estimated_odds']:+.1%}".replace(".", ",")
+        + ". Si paga menos que la justa, es cuota baja sin valor "
+        "aunque pase de 1,50.",
         "Lesiones/minutos según ESPN al generar; revisar parte y "
         "titulares antes del partido. Caducada al empezar: no apostar.",
     ]
-    if estimate["min_fair_odds"] <= cfg.target_odds:
+    if estimate["estimated_winamax_odds"] <= cfg.target_odds:
         warnings.append(
-            "Su cuota justa ya queda <=1,50: si Winamax ofrece >1,50 "
-            "con estas líneas, superaría la mínima justa; si ofrece "
-            "menos, no cumple el objetivo >1,50.")
+            "Ojo: la cuota estimada no pasa de 1,50; no cumple el "
+            "objetivo aunque las patas sean seguras.")
     return {
         "event": (f"{game['away'].get('team_name') or game['away']['team']} @ "
                   f"{game['home'].get('team_name') or game['home']['team']}"),
         "away": game["away"]["team"], "home": game["home"]["team"],
         "start_time": game["start_utc"],
         "status": "candidata_a_comprobar_en_winamax",
+        "value_warning": (
+            "Cuota estimada >1,50 no significa valor: solo hay "
+            "valor si la cuota real de Winamax alcanza la mínima "
+            "justa."),
         "combinable": True,
         "compatibility": {
             "status": "combinable_segun_reglas_conservadoras",
@@ -566,7 +632,8 @@ def generate(espn, now: datetime | None = None,
                 "event": (f"{game['away'].get('team_name')} @ "
                           f"{game['home'].get('team_name')}"),
                 "start_time": game["start_utc"],
-                "reason": (f"sin combinada 3-5 al nivel exigido "
+                "reason": (f"sin combinada 4-5 que apunte a cuota "
+                           f"estimada >1,50 al nivel exigido "
                            f"({len(pool)} opciones de pata >=85% en 20 y "
                            f">=80% en 10 entre {checked} jugadores "
                            "revisados); no se fuerza"),
@@ -583,9 +650,12 @@ def generate(espn, now: datetime | None = None,
         "source": "ESPN gratuito (caché diaria); sin gasto OddsPapi",
         "method_note": METHOD_NOTE,
         "risk_note": RISK_NOTE,
-        "odds_note": ("Cuota MyMatch Winamax no viene en el feed: no se "
-                      "inventa. Comprobar en Winamax; solo si ofrece "
-                      ">= cuota mínima justa y >1,50."),
+        "odds_note": ("Cuota real estimada Winamax = cuota justa x "
+                      "0,97 por pata (calibrado foto real 2026-12-16: "
+                      "justa ~1,52 pagaba 1,39 con 3 patas). Es "
+                      "estimación, no cuota real: comprobar en "
+                      "Winamax. Pasar de 1,50 no es valor; valor "
+                      "solo si la real alcanza la mínima justa."),
         "compatibility_rules": COMPATIBILITY_RULES,
         "winamax_ladders": {k: list(v)
                             for k, v in WINAMAX_LADDERS.items()},
@@ -597,6 +667,9 @@ def generate(espn, now: datetime | None = None,
             "min_minutes_season": cfg.min_minutes_season,
             "legs": [cfg.min_legs, cfg.max_legs],
             "target_odds": cfg.target_odds,
+            "target_estimated_odds": cfg.target_estimated_odds,
+            "min_estimated_odds": cfg.min_estimated_odds,
+            "winamax_haircut_per_leg": cfg.winamax_haircut_per_leg,
         },
         "games_considered": len(games),
         "candidates": candidates,
@@ -646,7 +719,12 @@ def format_mymatch_es(payload: dict) -> str:
             f"{_pct_es(cand['joint_range'][1])}, producto "
             f"{_pct_es(cand['joint_product_reference'])}) · "
             f"cuota mínima justa {_fmt(cand['min_fair_odds'])} · "
-            "objetivo >1,50 en Winamax (comprobar, no viene en el feed)")
+            f"cuota real estimada Winamax ~"
+            f"{_fmt(cand.get('estimated_winamax_odds') or 0)} "
+            f"(rango {_fmt((cand.get('estimated_odds_range') or [0,0])[0])}-"
+            f"{_fmt((cand.get('estimated_odds_range') or [0,0])[1])}; "
+            "estimación tras recorte, comprobar la real; >1,50 no "
+            "es valor si no alcanza la justa)")
         for leg in cand["legs"]:
             lines.append(
                 f"  - {leg['player']} ({leg['team']}): "

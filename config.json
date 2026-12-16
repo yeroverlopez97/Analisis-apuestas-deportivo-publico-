@@ -377,9 +377,12 @@
     "min_minutes_season": 20,
     "min_minutes_recent10": 18,
     "max_players_per_team": 8,
-    "min_legs": 3,
+    "min_legs": 4,
     "max_legs": 5,
     "target_odds": 1.5,
-    "note": "Combinadas MyMatch mismo partido NBA (bot/mymatch.py, --mymatch): 3-5 patas líneas bajas de logro puntos/rebotes/asistencias/triples/PRA, frecuencia >=85% en últimos 20 y >=80% en 10, ESPN gratuito sin gasto OddsPapi, ventana hoy 00:00 a mañana 07:00 Canarias. Probabilidad suavizada y conjunta con descuento por correlación; cuota MyMatch Winamax no viene en el feed y no se inventa: solo si Winamax ofrece >= cuota mínima justa y >1,50. Exporta data/mymatch.json (foto que caduca al empezar cada partido). Solo análisis, no coloca ni registra apuestas."
+    "note": "Combinadas MyMatch mismo partido NBA (bot/mymatch.py, --mymatch): 4-5 patas líneas bajas de logro puntos/rebotes/asistencias simples (sin PRA ni triples, una por jugador, escalones Winamax), frecuencia >=85% en últimos 20 y >=80% en 10, ESPN gratuito sin gasto OddsPapi, ventana hoy 00:00 a mañana 07:00 Canarias. Probabilidad suavizada y conjunta con descuento por correlación; cuota real estimada Winamax = cuota justa x0,97 por pata (calibrado foto real 2026-12-16: justa ~1,52 pagaba 1,39 con 3 patas), apuntando a estimada >1,50 añadiendo pata si hace falta. Pasar de 1,50 no es valor: valor solo si la real alcanza la mínima justa. Exporta data/mymatch.json. Solo análisis, no coloca ni registra apuestas.",
+    "target_estimated_odds": 1.55,
+    "min_estimated_odds": 1.51,
+    "winamax_haircut_per_leg": 0.97
   }
 }

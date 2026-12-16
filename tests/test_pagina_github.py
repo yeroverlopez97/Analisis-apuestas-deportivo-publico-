@@ -37,12 +37,11 @@ class PaginaGithubTest(unittest.TestCase):
         for texto in ("Canarias ·", "data-ts=", "refrescarEdad",
                       "foto vieja", "generar la página no refresca"):
             self.assertIn(texto, html)
-        # MyMatch: cuota mínima/objetivo, nunca cuota real inventada.
-        # La instrucción exacta depende de la foto (objetivo >1,50 o
-        # cuota mínima justa mayor); ambas formas dicen lo mismo.
-        self.assertIn("Solo vale si Winamax paga", html)
-        self.assertTrue("más de 1,50" in html or "o más" in html)
-        for texto in ("no es la cuota real", "no se inventa", "Lo hizo en"):
+        # MyMatch recalibrado: cuota estimada >1,50 tras recorte
+        # observado, con aviso de que pasar de 1,50 no es valor.
+        self.assertIn("estimada", html)
+        self.assertIn("no es valor", html)
+        for texto in ("cuota mínima justa", "Lo hizo en"):
             self.assertIn(texto, html)
         # Winamax solo en la página pública
         for casa in ("bet365", "DAZN Bet", "YoSports", "DraftKings"):
@@ -51,7 +50,7 @@ class PaginaGithubTest(unittest.TestCase):
     def test_sin_datos_sensibles_en_publico(self):
         with tempfile.TemporaryDirectory() as d:
             html = Path(generar(d)).read_text(encoding="utf-8")
-        for texto in ("bankroll", "@hotmail", "@gmail", "yeróver",
+        for texto in ("bankroll", "@hotmail", "@gmail", "el usuario",
                       "yerover", "api_key", "apikey", "token="):
             self.assertNotIn(texto, html.lower())
 

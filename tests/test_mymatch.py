@@ -55,6 +55,16 @@ class FakeEspn:
                  "status": "Out", "detail": "Knee"}]
 
     def player_gamelog(self, athlete_id):
+        if athlete_id[-1] in "234":
+            # Patas algo menos seguras (prob. ~84-87%): con solo
+            # patas ~93% ni 5 patas llegan a cuota estimada >1,50.
+            log = _log(points=18, rebounds=7, assists=5)
+            for i, game in enumerate(log):
+                if i % 7 == 3:
+                    game["player_points"] = 12
+                    game["player_rebounds"] = 4
+                    game["player_assists"] = 2
+            return log
         return _log()
 
 
@@ -84,6 +94,14 @@ class MyMatchTest(unittest.TestCase):
         self.assertAlmostEqual(est["min_fair_odds"],
                                round(1 / est["joint_probability"], 2))
 
+    def test_recorte_calibrado_foto_real_139(self):
+        # Foto real 2026-12-16: 3 patas, justa ~1,52, Winamax 1,39.
+        est = joint_estimate([0.89, 0.87, 0.88])
+        self.assertAlmostEqual(est["min_fair_odds"], 1.52, delta=0.03)
+        self.assertAlmostEqual(est["estimated_winamax_odds"], 1.39,
+                               delta=0.03)
+        self.assertLess(est["ev_at_estimated_odds"], 0)
+
     def test_pata_exige_frecuencia_y_sin_lesion(self):
         cfg = MyMatchConfig()
         legs = leg_options(_player("A0", "AAA", "a0"), _log(), None, cfg)
@@ -106,7 +124,7 @@ class MyMatchTest(unittest.TestCase):
         self.assertEqual(payload["games_considered"], 1)
         self.assertEqual(len(payload["candidates"]), 1)
         cand = payload["candidates"][0]
-        self.assertTrue(3 <= len(cand["legs"]) <= 5)
+        self.assertTrue(4 <= len(cand["legs"]) <= 5)
         self.assertEqual({l["team"] for l in cand["legs"]}, {"AAA", "BBB"})
         self.assertEqual(
             len({l["player"] for l in cand["legs"]}), len(cand["legs"]))
@@ -117,8 +135,14 @@ class MyMatchTest(unittest.TestCase):
                                           "player_rebounds",
                                           "player_assists"}
                             for l in cand["legs"]))
-        self.assertIsNone(cand["winamax_odds"])  # no se inventa
+        self.assertIsNone(cand["winamax_odds"])  # real no inventada
         self.assertEqual(cand["target_odds"], 1.50)
+        # Recalibrado 2026-12-16: apunta a estimada >1,50 (la foto
+        # real con 3 patas pagaba 1,39) y avisa de que no es valor.
+        self.assertGreater(cand["estimated_winamax_odds"], 1.50)
+        self.assertLess(cand["estimated_winamax_odds"],
+                        cand["min_fair_odds"])
+        self.assertIn("no significa valor", cand["value_warning"])
         self.assertIn("weakest_leg", cand)
         self.assertTrue(cand["warnings"])
         texto = format_mymatch_es(payload)
@@ -209,8 +233,9 @@ class MyMatchTest(unittest.TestCase):
             now=datetime(2026, 12, 16, 21, 0, tzinfo=timezone.utc))
         html = _seccion_mymatch(payload)
         self.assertIn('data-vigente="1"', html)
-        self.assertIn("cuota mínima", html)
-        self.assertIn("no viene", html)
+        self.assertIn("cuota mínima justa", html)
+        self.assertIn("estimada", html)
+        self.assertIn("no es valor", html)
         self.assertNotIn("<details open", html)  # sin scroll largo
 
 

@@ -191,22 +191,24 @@ def _pct(v):
 
 
 def _cuota_mymatch_txt(cand):
-    """Qué debe pagar Winamax, en llano. Nunca es la cuota real.
+    """Cuota estimada Winamax y aviso de valor, en llano.
 
-    Manda lo más exigente entre el objetivo >1,50 y la cuota mínima
-    justa (1 / probabilidad conjunta prudente). La cuota real de
-    MyMatch no viene en el feed: no se inventa, se mira en Winamax."""
+    Estimada = cuota justa x0,97 por pata, calibrado con foto real
+    2026-12-16 (justa ~1,52 pagaba 1,39 con 3 patas). No es la cuota
+    real: se comprueba en Winamax. Pasar de 1,50 no es valor."""
     minima = cand.get("min_fair_odds")
-    if not isinstance(minima, (int, float)):
-        return ("⚠️ Sin cuota mínima calculada: no vale tal cual, "
+    estimada = cand.get("estimated_winamax_odds")
+    if not isinstance(minima, (int, float)) or not isinstance(
+            estimada, (int, float)):
+        return ("⚠️ Foto vieja sin cuota estimada: no vale tal cual, "
                 "espera a la próxima foto.")
-    if minima <= 1.50:
-        return (f"✅ Solo vale si Winamax paga <b>más de 1,50</b>. "
-                f"Su cuota mínima justa es {_num(minima)}, pero manda "
-                f"el objetivo &gt;1,50: si paga 1,50 o menos, no vale.")
-    return (f"✅ Solo vale si Winamax paga <b>{_num(minima)} o más</b> "
-            f"(su cuota mínima justa). Si paga menos, no vale, aunque "
-            f"pase de 1,50.")
+    rango = cand.get("estimated_odds_range") or [None, None]
+    return (f"🎯 Cuota real <b>estimada</b> en Winamax: "
+            f"<b>~{_num(estimada)}</b> (rango {_num(rango[0])}-"
+            f"{_num(rango[1])}; estimación tras el recorte observado, "
+            f"comprobar la real). ⚠️ Pasar de 1,50 <b>no es valor</b>: "
+            f"solo hay valor si paga <b>{_num(minima)} o más</b> "
+            f"(cuota mínima justa).")
 
 
 def _tarjeta_mymatch(cand):
@@ -233,8 +235,9 @@ def _tarjeta_mymatch(cand):
                      for w in cand.get("warnings", []))
     rango = cand.get("joint_range") or [None, None]
     minima = cand.get("min_fair_odds")
-    debe_pagar = (">1,50" if isinstance(minima, (int, float))
-                  and minima <= 1.50 else f"≥{_num(minima)}")
+    estimada = cand.get("estimated_winamax_odds")
+    debe_pagar = (f"~{_num(estimada)} est."
+                  if isinstance(estimada, (int, float)) else "—")
     respaldo = (f"<p><b>Probabilidad prudente de que entren todas: "
                 f"{_pct(cand.get('joint_probability'))}</b> (rango "
                 f"{_pct(rango[0])}–{_pct(rango[1])}; ya lleva descuento "
@@ -243,17 +246,19 @@ def _tarjeta_mymatch(cand):
                 f"{html.escape((cand.get('weakest_leg') or {}).get('player', ''))} "
                 f"{html.escape((cand.get('weakest_leg') or {}).get('label_es', ''))} "
                 f"({_pct((cand.get('weakest_leg') or {}).get('prob'))}).</p>"
-                f"<p>El número grande <b>no es la cuota real</b>: es lo "
-                f"mínimo que Winamax debe pagar. La cuota real no viene "
-                f"en los datos y no se inventa; mírala en Winamax con "
-                f"estas líneas exactas (si solo ofrece un logro más "
-                f"alto, esta combinada ya no vale tal cual).</p>"
+                f"<p>El número grande es la cuota <b>estimada</b> que "
+                f"pagaría Winamax (cuota justa con recorte x0,97 por "
+                f"pata, calibrado con una foto real: justa ~1,52 "
+                f"pagaba 1,39 con 3 patas). No es la cuota real: "
+                f"mírala en Winamax con estas líneas exactas (si solo "
+                f"ofrece un logro más alto, ya no vale tal cual). "
+                f"Pasar de 1,50 no significa valor.</p>"
                 + avisos)
     copiar = (f"MyMatch · {cand.get('event','')} · {_hora(cand.get('start_time'))}\n"
               + "\n".join(lineas_copiar)
-              + f"\nSolo vale si Winamax paga {debe_pagar} "
-                f"(cuota mínima justa {_num(minima)}; la real no viene "
-                f"en los datos, comprobar en Winamax)")
+              + f"\nCuota estimada Winamax {debe_pagar} "
+                f"(cuota mínima justa {_num(minima)}; >1,50 no es "
+                f"valor si no alcanza la justa; comprobar la real)")
     return (f"<article data-start=\"{html.escape(cand.get('start_time', ''))}\" "
             f"data-vigente=\"1\" class='card alert'>"
             f"<div class='row'><strong class='grande'>{html.escape(cand.get('event', ''))}</strong>"
@@ -261,7 +266,7 @@ def _tarjeta_mymatch(cand):
             f"<div class='muted'>{_hora(cand.get('start_time'))} · "
             f"{len(cand.get('legs', []))} patas · entran todas: "
             f"{_pct(cand.get('joint_probability'))} prudente · el número "
-            f"grande es lo que debe pagar Winamax, no su cuota real</div>"
+            f"grande es la cuota estimada en Winamax, no la real</div>"
             f"<div class='badge'>{_cuota_mymatch_txt(cand)}</div>"
             "<div class='badge'>✅ Combinable según reglas prudentes: "
             "solo puntos/rebotes/asistencias, un jugador por pata; "
@@ -280,11 +285,12 @@ def _seccion_mymatch(datos, ahora=None):
         return ("<p class='muted'>Foto MyMatch pendiente de generar "
                 "(ESPN, sin gasto OddsPapi).</p>")
     out = [_frescura("MyMatch", datos.get("generated_at"), ahora),
-           "<p class='llano'>Varias patas fáciles del <b>mismo partido</b>. "
-           "Cada tarjeta dice <b>cuánto debe pagar Winamax como "
-           "mínimo</b> para que valga; su cuota real no viene en los "
-           "datos y <b>no se inventa</b>: mírala en Winamax antes de "
-           "decidir.</p>",
+           "<p class='llano'>4-5 patas fáciles del <b>mismo partido</b>, "
+           "añadiendo pata si hace falta para apuntar a cuota "
+           "<b>estimada &gt;1,50</b> en Winamax (3 patas seguras se "
+           "quedaban en ~1,39). La estimada lleva el recorte "
+           "observado; comprueba la real. <b>Pasar de 1,50 no es "
+           "valor</b> si no alcanza la cuota mínima justa.</p>",
            "<p class='llano'>✅ <b>Solo combinaciones montables:</b> "
            "puntos, rebotes o asistencias simples, <b>una pata por "
            "jugador</b>. Fuera <b>puntos+rebotes+asistencias</b> "
