@@ -158,7 +158,9 @@ def _relevant_market(market: dict) -> bool:
                             market.get("period"))
     if sport == 10:
         return period == "fulltime" and mtype in (
-            "1x2", "totals", "bothteamsscore", "spreads")
+            "1x2", "totals", "bothteamsscore", "spreads",
+            "doublechance", "drawnobet",
+            "teamtotals-team1", "teamtotals-team2")
     if sport == 11:
         if market.get("playerProp"):
             # Todos los tipos de prop: los cinco acordados se
@@ -178,7 +180,14 @@ def normalize_player_name(name: str) -> str:
     text = "".join(c for c in text if not unicodedata.combining(c))
     text = text.lower().replace(".", " ").replace("-", " ").replace("'", "")
     parts = [p for p in text.split() if p not in ("jr", "sr", "ii", "iii", "iv")]
-    return " ".join(parts)
+    # Iniciales: "P.J." y "PJ" deben casar ("p j" -> "pj").
+    merged: list[str] = []
+    for part in parts:
+        if len(part) == 1 and merged and len(merged[-1]) <= 2 and merged[-1].isalpha() and len(merged) == 1:
+            merged[-1] += part
+        else:
+            merged.append(part)
+    return " ".join(merged)
 
 
 class EspnPropContext:
@@ -186,16 +195,35 @@ class EspnPropContext:
 
     def __init__(self, espn_client) -> None:
         self.espn = espn_client
-        self._stats: dict[str, dict] | None = None
+        self._stats: dict[str, list[dict]] | None = None
+        self.last_lookup_reason: str | None = None
         self._gamelogs: dict[str, list[dict]] = {}
 
     def player_stats(self, player_name: str) -> dict | None:
         if self._stats is None:
             self._stats = {}
-            for row in self.espn.player_per_game_stats(limit=300):
+            # Todos los jugadores ESPN, no solo 300 cualificados por
+            # puntos: especialistas/retornados también traen líneas.
+            # Los filtros de precisión (minutos/muestra/lesión) mandan.
+            try:
+                rows = self.espn.player_per_game_stats(
+                    limit=1000, qualified=False)
+            except TypeError:
+                rows = self.espn.player_per_game_stats(limit=1000)
+            for row in rows:
                 if row.get("player"):
-                    self._stats[normalize_player_name(row["player"])] = row
-        return self._stats.get(normalize_player_name(player_name))
+                    self._stats.setdefault(
+                        normalize_player_name(row["player"]), []).append(row)
+        candidates = self._stats.get(normalize_player_name(player_name), [])
+        if not candidates:
+            self.last_lookup_reason = "sin fila ESPN"
+            return None
+        ids = {str(r.get("player_id") or r.get("player")) for r in candidates}
+        if len(ids) > 1:
+            self.last_lookup_reason = "nombre ambiguo en ESPN"
+            return None
+        self.last_lookup_reason = None
+        return candidates[0]
 
     def hit_rate_data(self, row: dict, stat: str, line: float):
         """HitRate estructurado (ventanas 5/10/20) o None."""
@@ -384,7 +412,7 @@ class StudySelection:
 class CombinadaDoble:
     """Dos selecciones de partidos distintos combinadas (cuota >1,50).
 
-    Pedido por usuario el 2026-12-13: no le importa combinar dos
+    Pedido por el usuario el 2026-12-13: no le importa combinar dos
     partidos si la estadística es muy favorable. «Muy favorable» se
     traduce en probabilidad justa alta en cada pata (≥65 % por
     defecto, configurable), no en cuota alta: combinar multiplica
@@ -692,6 +720,7 @@ class OddsPapiScanner:
         reference_weights: dict | None = None,
         devig_method: str = "shin",
         football_model=None,  # FootballShadowModel o compatible
+        recent_fixture_ids: set[str] | None = None,
         now: datetime | None = None,
     ) -> None:
         self.client = client
@@ -717,6 +746,7 @@ class OddsPapiScanner:
         self.reference_weights = reference_weights
         self.devig_method = devig_method
         self.football_model = football_model
+        self.recent_fixture_ids = {str(x) for x in (recent_fixture_ids or set())}
         self.now = now or datetime.now(timezone.utc)
         self._catalog: dict | None = None
         self._requests = 0
@@ -767,10 +797,18 @@ class OddsPapiScanner:
             return self._catalog
         cached = self._load_cache()
         if cached is not None:
+            if cached.get("catalog_version") != CATALOG_VERSION:
+                self._notes.append(
+                    "Catálogo OddsPapi antiguo reutilizado en modo "
+                    "degradado: evalúa los mercados acordados sin "
+                    "gastar peticiones en redescubrirlo; la cobertura "
+                    "fuera de alcance puede quedar incompleta.")
             self._catalog = cached
             return cached
-        tournaments: dict[str, dict] = {}
-        for sport_id in (10, 11):
+        # Si solo caducó el catálogo, los torneos cacheados siguen
+        # valiendo: refrescar mercados cuesta 1 petición, no 3.
+        tournaments: dict[str, dict] = self._cached_tournaments()
+        for sport_id in (() if tournaments else (10, 11)):
             for item in self._call(self.client.tournaments, sport_id) or []:
                 if not isinstance(item, dict):
                     continue
@@ -829,11 +867,19 @@ class OddsPapiScanner:
             fetched = fetched.replace(tzinfo=timezone.utc)
         if self.now - fetched > timedelta(days=self.catalog_ttl_days):
             return None
-        if catalog.get("catalog_version") != CATALOG_VERSION:
-            return None  # caché antigua sin tipos de prop de cobertura
+        if catalog.get("catalog_version") not in (None, 1, CATALOG_VERSION):
+            return None
         if not catalog.get("tournaments") or not catalog.get("markets"):
             return None
         return catalog
+
+    def _cached_tournaments(self) -> dict:
+        try:
+            catalog = json.loads(self.cache_path.read_text(encoding="utf-8"))
+            tournaments = catalog.get("tournaments") or {}
+        except (OSError, ValueError, json.JSONDecodeError):
+            return {}
+        return tournaments if all(c in tournaments for c in COMPETITIONS) else {}
 
     # -- escaneo -------------------------------------------------------------
     def scan(self, *, competition_ids: list[str] | None = None,
@@ -874,7 +920,8 @@ class OddsPapiScanner:
             # tope: inminente primero, luego rondas con rotación.
             odds_room = max(0, effective - self._requests)
             chosen = _balanced_fixtures(
-                fixtures, min(max_fixtures, odds_room), self.now)
+                fixtures, min(max_fixtures, odds_room), self.now,
+                recent_ids=self.recent_fixture_ids)
             result.fixtures_by_competition_selected = \
                 _count_by_competition(chosen)
             if fixtures:
@@ -961,8 +1008,14 @@ class OddsPapiScanner:
             fixtures = self._fixtures(catalog, competition_ids, window_hours)
             result.fixtures_seen = len(fixtures)
             odds_room = max(0, effective - self._requests)
-            chosen = _round_robin_fixtures(fixtures)[
-                :min(max_fixtures, odds_room)]
+            ordered = _round_robin_fixtures(fixtures)
+            # No repetir odds compradas hace poco si hay partidos
+            # nuevos; última oportunidad sí puede repetirse.
+            ordered.sort(key=lambda f: (
+                str(f.get("fixtureId")) in self.recent_fixture_ids
+                and (f["_start"] - self.now).total_seconds()
+                > SCAN_LAST_CHANCE_HOURS * 3600))
+            chosen = ordered[:min(max_fixtures, odds_room)]
             for fixture in chosen:
                 if not self._study_fixture(catalog, fixture, result):
                     break  # 429 o límite: parar
@@ -1122,7 +1175,17 @@ class OddsPapiScanner:
                     precision_cfg=self.precision_cfg))
         selections.sort(key=lambda s: quality_sort_key(s.assessment),
                         reverse=True)
-        return selections
+        # Alternas: conservar mejores 6 lados por familia (3 líneas)
+        # para no inundar panel/registro con correlacionadas.
+        kept: list[StudySelection] = []
+        per_family: dict[str, int] = {}
+        for sel in selections:
+            family = sel.market_family or sel.market
+            if per_family.get(family, 0) >= 6:
+                continue
+            per_family[family] = per_family.get(family, 0) + 1
+            kept.append(sel)
+        return kept
 
     def _prop_studies(self, catalog, fixture, comp, event, candidate,
                       notes: list[str]) -> tuple[list[StudyProp], int, dict]:
@@ -1150,6 +1213,7 @@ class OddsPapiScanner:
                 "pero sin fuente de estadísticas de jugador conectada.")
             return [], len(props), coverage
         rows: list[StudyProp] = []
+        dropped: dict[str, int] = {}
         for prop in props:
             try:
                 row = self.prop_context.player_stats(prop["player"])
@@ -1157,6 +1221,14 @@ class OddsPapiScanner:
                 notes.append(f"Estadísticas ESPN no disponibles: {exc}")
                 break
             if not row or not row.get("minutes"):
+                reason = (getattr(self.prop_context,
+                                  "last_lookup_reason", None)
+                          or "sin minutos ESPN")
+                dropped[reason] = dropped.get(reason, 0) + 1
+                coverage[prop["stat"]].setdefault(
+                    "dropped_reasons", {})[reason] = coverage[
+                        prop["stat"]].setdefault(
+                            "dropped_reasons", {}).get(reason, 0) + 1
                 continue
             stat = prop["stat"]
             if stat == "player_points_rebounds_assists":
@@ -1165,6 +1237,8 @@ class OddsPapiScanner:
             else:
                 recent = row.get(_STAT_FIELD[stat])
             if recent is None:
+                dropped["estadística ausente en ESPN"] = dropped.get(
+                    "estadística ausente en ESPN", 0) + 1
                 continue
             # Mejora 2: proyección con forma reciente + temporada,
             # dispersión real del gamelog, minutos recientes
@@ -1186,28 +1260,30 @@ class OddsPapiScanner:
                     injury = None
             if recent_games:
                 values = [float(g[stat]) for g in recent_games]
-                mins = [float(g["minutes"]) for g in recent_games
-                        if g.get("minutes")]
-                recent_mean = statistics.fmean(values)
+                paired = [(float(g[stat]), float(g["minutes"]))
+                          for g in recent_games if g.get("minutes")]
                 recent_sd = (statistics.pstdev(values)
                              if len(values) > 1 else None)
-                # 50/50 temporada/forma: ni la foto de temporada sola
-                # ni perseguir los últimos 3 partidos.
-                blended_mean = 0.5 * season_mean + 0.5 * recent_mean
+                # Tasa por minuto: la media reciente ya refleja los
+                # minutos recientes; escalarla otra vez duplicaba el
+                # cambio de rol. Mezcla temporada/reciente por minuto.
+                season_rate = season_mean / season_minutes
+                recent_rate = (sum(v for v, _ in paired)
+                               / sum(m for _, m in paired)
+                               if paired else season_rate)
+                blended_rate = 0.5 * season_rate + 0.5 * recent_rate
+                mins = [m for _, m in paired]
                 recent_minutes = (statistics.fmean(mins[-10:])
                                   if mins else season_minutes)
                 expected_minutes = (0.5 * season_minutes
                                     + 0.5 * recent_minutes)
-                # Rol incierto si está tocado: minutos con descuento.
                 if injury and injury.lower() in (
                         "day-to-day", "questionable", "doubtful"):
                     expected_minutes *= 0.90
-                base_minutes = season_minutes
-                per_game = blended_mean * base_minutes / season_minutes \
-                    if season_minutes else blended_mean
                 projection = project_player_stat(
-                    stat=stat, recent_per_game=blended_mean,
-                    recent_minutes=season_minutes,
+                    stat=stat,
+                    recent_per_game=blended_rate * expected_minutes,
+                    recent_minutes=expected_minutes,
                     expected_minutes=expected_minutes,
                     recent_sd=recent_sd)
             else:
@@ -1247,9 +1323,10 @@ class OddsPapiScanner:
                 if freq20 is not None and sample20:
                     freq_prior = ((freq20 * sample20 + 2.0)
                                   / (sample20 + 4.0))
+                # Frecuencia = confirmación separada en precision.py;
+                # no encoger también hacia ella (doble conteo).
                 p_win = shrink_probability(
-                    p_raw, frequency_p=freq_prior,
-                    market_p=market_probs.get(side))
+                    p_raw, market_p=market_probs.get(side))
                 start = fixture.get("_start")
                 rows.append(StudyProp(
                     player=prop["player"], stat=stat,
@@ -1288,6 +1365,11 @@ class OddsPapiScanner:
             coverage[row.stat]["evaluated_sides"] += 1
         for stat, lines in evaluated_lines.items():
             coverage[stat]["evaluated_lines"] = len(lines)
+        if dropped:
+            notes.append(
+                "Líneas de props activas no evaluadas: "
+                + ", ".join(f"{n} por {r}" for r, n in
+                            sorted(dropped.items())) + ".")
         return rows, len(props), coverage
 
     def _fixtures(self, catalog, competition_ids, window_hours) -> list[dict]:
@@ -1295,8 +1377,10 @@ class OddsPapiScanner:
         start = self.now
         end = start + timedelta(hours=window_hours)
         # /fixtures exige from/to (máx. 10 días); se filtra la ventana exacta.
+        # Rango fijo de petición: mañana/noche/estudio comparten la
+        # misma caché aunque pidan ventanas distintas.
         from_date = start.date().isoformat()
-        to_date = (end.date() + timedelta(days=1)).isoformat()
+        to_date = (start.date() + timedelta(days=4)).isoformat()
         # Una petición por deporte (sportId), no por competición:
         # verificado en vivo que devuelve tournamentId para filtrar.
         by_sport: dict[int, dict[int, str]] = {}
@@ -1621,7 +1705,8 @@ def _competition_rotation(now: datetime) -> dict[str, int]:
 
 
 def _balanced_fixtures(fixtures: list[dict], limit: int,
-                       now: datetime) -> list[dict]:
+                       now: datetime,
+                       recent_ids: set[str] | None = None) -> list[dict]:
     """Reparte el tope del escaneo entre las 6 competiciones.
 
     Regla (fase 2, mismo max_fixtures y mismo presupuesto):
@@ -1640,11 +1725,22 @@ def _balanced_fixtures(fixtures: list[dict], limit: int,
     """
     if limit <= 0 or not fixtures:
         return []
-    ordered = sorted(fixtures, key=lambda f: f["_start"])
+    recent_ids = recent_ids or set()
+    ordered = sorted(fixtures, key=lambda f: (
+        str(f.get("fixtureId")) in recent_ids
+        and (f["_start"] - now).total_seconds()
+        > SCAN_LAST_CHANCE_HOURS * 3600,
+        f["_start"]))
     imminent = [f for f in ordered
                 if (f["_start"] - now).total_seconds()
                 <= SCAN_IMMINENT_HOURS * 3600]
-    selected = imminent[:limit]
+    # Última oportunidad antes que equidad lejana: si empieza antes
+    # del siguiente escaneo, no esperar a rotar competiciones.
+    last_chance = [f for f in ordered
+                   if (f["_start"] - now).total_seconds()
+                   <= SCAN_LAST_CHANCE_HOURS * 3600]
+    selected = (imminent + [f for f in last_chance
+                            if f not in imminent])[:limit]
     if len(selected) >= limit:
         return selected
     selected_ids = {id(f) for f in selected}
@@ -1749,21 +1845,22 @@ def _market_wanted(sport: str, info: dict, cand_market, *ref_markets) -> bool:
     main = _has_main_line(cand_market) or any(
         _has_main_line(m) for m in ref_markets)
     if sport == "football":
-        if mtype in ("1x2", "bothteamsscore"):
+        if mtype in ("1x2", "bothteamsscore", "doublechance",
+                     "drawnobet"):
             return True
         if mtype == "totals":
-            # 1,5 y 3,5 vienen en el mismo payload que 2,5: cero
-            # peticiones extra. El tope por familia evita alertas
-            # correlacionadas de varias líneas de goles a la vez.
-            return handicap in (1.5, 2.5, 3.5)
+            return handicap in (0.5, 1.5, 2.5, 3.5, 4.5)
+        if mtype in ("teamtotals-team1", "teamtotals-team2"):
+            return _is_half_line(handicap)
         if mtype == "spreads":
-            return _is_half_line(handicap) and main
+            return _is_half_line(handicap)
         return False
-    # Baloncesto
+    # Baloncesto: alternas del mismo payload, sin peticiones extra;
+    # _match_selections retiene solo las mejores por familia.
     if mtype == "moneyline":
         return True
     if mtype in ("spreads", "totals"):
-        return _is_half_line(handicap) and main
+        return _is_half_line(handicap)
     return False
 
 
@@ -1800,6 +1897,17 @@ def _market_labels(info: dict, team1: str, team2: str) -> tuple[str, dict]:
         return "1X2", {"1": team1, "X": "Empate", "2": team2}
     if mtype == "moneyline":
         return "Ganador", {"1": team1, "2": team2}
+    if mtype == "doublechance":
+        return "Doble oportunidad", {
+            "1X": f"{team1} o empate", "12": "Sin empate",
+            "2X": f"Empate o {team2}"}
+    if mtype == "drawnobet":
+        return "Empate no válido", {"1": team1, "2": team2}
+    if mtype in ("teamtotals-team1", "teamtotals-team2"):
+        team = team1 if mtype.endswith("team1") else team2
+        return f"Goles de {team}", {
+            "Over": f"{team}: más de {_fmt_num(handicap)} goles",
+            "Under": f"{team}: menos de {_fmt_num(handicap)} goles"}
     if mtype == "bothteamsscore":
         return "Ambos marcan", {"Yes": "Sí", "No": "No"}
     if mtype == "totals":
@@ -1829,6 +1937,9 @@ def _market_family(info: dict) -> str:
         "bothteamsscore": "both_teams_score",
         "totals": "totals",
         "spreads": "spreads",
+        "doublechance": "1x2", "drawnobet": "1x2",
+        "teamtotals-team1": "team_totals",
+        "teamtotals-team2": "team_totals",
     }.get(info.get("marketType"), info.get("marketType") or "otro")
 
 

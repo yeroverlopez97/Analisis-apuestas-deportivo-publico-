@@ -5,7 +5,7 @@ de Winamax ES comparadas contra la referencia combinada
 Pinnacle + Polymarket (Polymarket solo referencia informativa).
 
 El estudio NO es una lista de recomendaciones: muestra todas las
-selecciones comparables ordenadas por EV para que usuario analice.
+selecciones comparables ordenadas por EV para que el usuario analice.
 Solo lo que supera el umbral (+3 % por defecto) es «alerta», igual
 que en el escaneo programado; lo que queda entre 0 y el umbral se
 marca «cerca» como contexto, sin presentarlo como apuesta sugerida.
@@ -131,7 +131,7 @@ def format_estudio(result: StudyResult, *, generated_at: datetime,
     # Ranking general por calidad/precisión (nivel + EV capado):
     # un EV de modelo sin confirmar no encabeza sobre un pick sharp.
     from .precision import quality_sort_key
-    ranking: list[tuple[tuple, str]] = []
+    ranking: list[tuple[tuple, str, str]] = []
     for sel in result.all_selections:
         ranking.append((quality_sort_key(sel.assessment),
                         f"{sel.competition} · {sel.event} · {sel.market} · "
@@ -139,7 +139,8 @@ def format_estudio(result: StudyResult, *, generated_at: datetime,
                         f"prob. justa {_fmt_pct(sel.fair_probability)} · "
                         f"EV {_fmt_pct(sel.ev, signed=True)} · "
                         f"{_STATUS_LABEL[sel.status]} · "
-                        f"confianza {sel.confidence} ({sel.reason_es})"))
+                        f"confianza {sel.confidence} ({sel.reason_es})",
+                        sel.status))
     for fixture in result.fixtures:
         for prop in fixture.props:
             ranking.append((quality_sort_key(prop.assessment),
@@ -151,14 +152,27 @@ def format_estudio(result: StudyResult, *, generated_at: datetime,
                             f"(modelo {_fmt_pct(prop.ev, signed=True)}) · "
                             f"{_STATUS_LABEL[prop.status]} · "
                             f"confianza {prop.confidence} "
-                            f"({prop.reason_es})"))
+                            f"({prop.reason_es})", prop.status))
     ranking.sort(key=lambda row: row[0], reverse=True)
     lines.append("## Mejores picks del estudio (por precisión)")
     lines.append("")
     if ranking:
-        for _, text in ranking[:TOP_ROWS]:
+        counts = {st: sum(1 for _, _, s in ranking if s == st)
+                  for st in ("alerta", "cerca", "sin valor")}
+        lines.append(
+            f"{counts['alerta']} alerta(s) · {counts['cerca']} en "
+            f"observación · {counts['sin valor']} sin valor, de "
+            f"{len(result.fixtures)} partidos mirados de "
+            f"{result.fixtures_seen} en ventana. Se muestran todas "
+            "las alertas y observaciones (máx. 30); sin valor queda "
+            "en las tablas por partido.")
+        lines.append("")
+        shown = [r for r in ranking if r[2] in ("alerta", "cerca")][:30]
+        if not shown:
+            shown = ranking[:TOP_ROWS]
+        for _, text, _status in shown:
             lines.append(f"- {text}")
-        if not any("🔔 ALERTA" in text for _, text in ranking):
+        if not any("🔔 ALERTA" in text for _, text, _ in ranking):
             lines.append("")
             lines.append(
                 "Nada supera el umbral de alerta en esta pasada: lo de "

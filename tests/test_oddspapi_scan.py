@@ -208,9 +208,11 @@ class TestOddsPapiScan(unittest.TestCase):
                          "Pinnacle 70% + Polymarket 30% (solo referencia)")
         self.assertFalse(match[0].is_demo)
         self.assertGreaterEqual(match[0].ev, 0.03)
-        props = [a for a in result.alerts if a.player]
-        self.assertEqual(len(props), 1)
-        self.assertEqual(props[0].player, "Nikola Jokic")
+        # Sin doble conteo frecuencia->modelo, esta prop queda en
+        # observación: la frecuencia confirma, el modelo no basta.
+        props = [e for e in result.evaluations
+                 if getattr(e, "player", None)]
+        self.assertEqual(len([e for e in props if e.side == "over"]), 1)
         self.assertIn("15 de 20", props[0].hit_rate)
         self.assertEqual(result.winamax_props_seen, 1)
         self.assertEqual(result.props_evaluated, 1)

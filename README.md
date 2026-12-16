@@ -1,8 +1,8 @@
-# Análisis deportivo de usuario — bot de alertas + panel
+# Análisis deportivo de el usuario — bot de alertas + panel
 
 ## Qué hay en este repositorio y cómo trabajar desde GitHub
 
-Este repo privado (`usuario/analisis-apuestas-deportivas`) guarda el
+Este repo privado (`yeroverlopez97/analisis-apuestas-deportivas`) guarda el
 **código del bot** completo: `main.py`, `bot/`, `tests/`, `config.json`,
 `fuentes-informacion.md` y la documentación del panel en `panel/`.
 
@@ -20,7 +20,7 @@ Este repo privado (`usuario/analisis-apuestas-deportivas`) guarda el
   fuente no se puede exportar; en `panel/README.md` está qué hace, el
   contrato de datos bot → panel y cómo pedir cambios. La versión
   compartida para un amigo es una foto estática que se republica con el
-  toque de usuario tras cada escaneo.
+  toque de el usuario tras cada escaneo.
 - **No se sincroniza**: `data/alerts.sqlite`, `data/panel-alertas.json`,
   cachés, estudios generados ni claves. Son datos vivos de Muse.
 
@@ -28,7 +28,7 @@ Este repo privado (`usuario/analisis-apuestas-deportivas`) guarda el
 
 # Bot de análisis deportivo — prototipo de solo alertas
 
-Sistema para usuario: vigila cuotas de las **cinco grandes ligas de fútbol**
+Sistema para el usuario: vigila cuotas de las **cinco grandes ligas de fútbol**
 (LaLiga, Premier League, Bundesliga, Serie A y Ligue 1) y la **NBA** en
 **prepartido** (el plan gratuito de OddsPapi no incluye el directo: ver
 «Limitaciones») y avisa cuando una cuota parece tener valor frente a la
@@ -165,7 +165,7 @@ el pegado del token sin una vía nueva; estos pasos quedan como referencia
 histórica de cómo se creó:
 
 1. En Telegram, habla con **@BotFather** y envía `/newbot`. Te pedirá un
-   nombre y un usuario terminado en `bot` (p. ej. `alertas_usuario_bot`).
+   nombre y un usuario terminado en `bot` (p. ej. `alertas_yerover_bot`).
 2. BotFather te dará un **token**. Ese token es una contraseña:
    **no lo pegues en el chat** (ni aquí ni en ningún sitio), no va en el
    código ni en `config.json`. Se guardará de forma segura y el programa
@@ -389,7 +389,7 @@ props activas, lo dice y recuerda el estudio manual de frecuencia
 (`--player-hit-rate`).
 
 El estudio incluye además la sección **«Combinadas dobles
->1,50»** (pedido por usuario el 2026-12-13: busca cuotas por
+>1,50»** (pedido por el usuario el 2026-12-13: busca cuotas por
 encima de 1,50 y no le importa combinar dos partidos si la
 estadística es muy favorable). Son pares de selecciones de
 **partidos distintos** (nunca del mismo: estarían correlacionadas
@@ -415,7 +415,7 @@ programados.
 
 ## Precisión de picks (doble confirmación)
 
-Pedido por usuario el 2026-12-13 («las alertas no terminan de ser
+Pedido por el usuario el 2026-12-13 («las alertas no terminan de ser
 precisas»). Antes bastaba EV ≥ +3 % para decir ALERTA, y el modelo
 de props NBA —sin validar— producía EV de +20/+45 % que
 encabezaban el ranking: en el estudio del 2026-12-13 15:12 hubo 6
@@ -693,7 +693,7 @@ escaneo. El cierre manual también acepta ya solo resultado:
 
 ## Precisión medible: cierre total y rendimiento (2026-12-16)
 
-Fase 1 aprobada por usuario. Al empezar `--scan` y `--estudio` (y a
+Fase 1 aprobada por el usuario. Al empezar `--scan` y `--estudio` (y a
 mano con `python3 main.py --close-evaluations`) el bot cierra con ESPN
 gratuito todas las evaluaciones pasadas cerrables, no solo las alertas:
 props NBA por gamelog, partidos NBA (ganador/hándicap/total) y fútbol
@@ -718,7 +718,7 @@ acierto real, CLV medio con su n y aviso de muestra pequeña (n<50).
 
 ## Fase 2: más mercados y equilibrio entre competiciones (2026-12-16)
 
-Aprobada por usuario («Seguimos» tras la fase 1). Mismo filtro duro,
+Aprobada por el usuario («Seguimos» tras la fase 1). Mismo filtro duro,
 mismos umbrales/stakes/reglas de precisión y mismo presupuesto
 OddsPapi: la fase se hizo con payloads simulados y datos guardados,
 sin gastar peticiones.
@@ -788,3 +788,34 @@ si fueran de Winamax.
 ## Departamentos
 
 Estructura de empresa por agentes (matemáticas, datos, calidad/erratas y UX, económico, riesgo, producto y operaciones): ver `docs/departamentos.md`. Guardarraíles de coste/bankroll (en unidades, sin cantidades personales), KPIs y checklist semanal: ver `docs/operaciones-calidad.md`.
+
+## Cobertura y picks (mejora 2026-12-16 noche)
+
+- Rutas de caché corregidas (`data/cache/...`, antes `data/caché/...`
+  inexistente) y catálogo antiguo reutilizado en modo degradado: el
+  escaneo de noche ya no puede gastar el pacing redescubriendo el
+  catálogo y mirar cero partidos. `--health` avisa de rutas
+  inexistentes y del coste fijo previsto.
+- Fixtures: TTL 11 h y rango fijo de 4 días, para que el escaneo de
+  noche reutilice la lista de la mañana (antes TTL 6 h nunca acertaba
+  entre escaneos y se pagaban 2 peticiones de fixtures por pasada).
+  Con las mismas peticiones se miran más partidos; el tope de
+  partidos por escaneo sube a 8 (manda el pacing de presupuesto).
+- Última oportunidad primero y no recomprar odds de partidos
+  evaluados en las últimas 8 h si hay partidos nuevos.
+- Props: contexto ESPN con todos los jugadores (antes 300
+  cualificados por puntos; se perdía ~14 % de líneas activas),
+  iniciales P.J./PJ casadas, ambiguos descartados con motivo y
+  líneas no evaluadas contadas por motivo. Proyección por minuto
+  (sin doble conteo de minutos) y frecuencia como confirmación
+  separada, sin encoger también el modelo hacia ella.
+- Mercados del mismo payload sin peticiones extra: totales de
+  fútbol 0,5/4,5 y líneas alternativas de hándicap/total (mejores
+  por familia, una alerta por familia). Doble oportunidad, empate
+  no válido y totales por equipo quedan mapeados para cuando el
+  catálogo se refresque y Winamax los traiga con referencia.
+- Estudio: se muestran todas las alertas y observaciones (máx. 30)
+  con conteos y partidos mirados/total, no solo el top 10.
+- Precisión intacta: doble confirmación y umbrales sin relajar.
+  Puntos/asistencias/PRA siguen a cero evaluadas hasta que la foto
+  de cobertura del feed demuestre si Winamax trae líneas activas.

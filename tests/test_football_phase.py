@@ -92,18 +92,19 @@ def make_scanner(tmp, client):
 
 
 class TestTotalsAndFamilyCap(unittest.TestCase):
-    def test_study_includes_totals_15_25_35_not_45(self):
+    def test_study_includes_totals_15_25_35_45(self):
         with tempfile.TemporaryDirectory() as tmp:
             result = make_scanner(tmp, TotalsClient()).study(
                 competition_ids=["laliga"], window_hours=48)
         markets = {s.market for s in result.all_selections}
         self.assertEqual(markets, {"Más/menos 1,5 goles",
                                    "Más/menos 2,5 goles",
-                                   "Más/menos 3,5 goles"})
+                                   "Más/menos 3,5 goles",
+                                 "Más/menos 4,5 goles"})
         overs = {s.outcome for s in result.all_selections
                  if s.outcome.startswith("Más")}
         self.assertEqual(overs, {"Más de 1,5 goles", "Más de 2,5 goles",
-                                 "Más de 3,5 goles"})
+                                 "Más de 3,5 goles", "Más de 4,5 goles"})
 
     def test_scan_one_alert_per_family_best_quality(self):
         with tempfile.TemporaryDirectory() as tmp:

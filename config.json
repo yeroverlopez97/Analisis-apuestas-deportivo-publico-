@@ -30,7 +30,7 @@
   },
   "ev_threshold": 0.03,
   "precision": {
-    "note": "Pedido por usuario el 2026-12-13: las alertas no terminaban de ser precisas. ALERTA exige doble confirmación (bot/precision.py): partido con referencias sharp de acuerdo; prop NBA con modelo Y frecuencia reciente que supere la cuota con margen. Sin confirmación baja a cerca/observación. Ranking por calidad (EV capado), no EV bruto. Sesión departamento 2026-12-14 (bajo riesgo, reversible): partido solo ALERTA con doble referencia; props EV conservador >=+5% y <=+15%, margen frecuencia +8pp, muestra >=18, brecha modelo-frecuencia <=15pp, prior Beta(5,5), cuota <=2,20, minutos >=20, Day-To-Day/Questionable nunca ALERTA; combinada patas >=+1% y EV combinado >=+4%. Auditoría 2026-12-16: cada pata de combinada debe pasar además la misma doble confirmación que en solitario (doble referencia de acuerdo, sin veto del modelo, no inminente); combinar no blanquea una pata bloqueada.",
+    "note": "Pedido por el usuario el 2026-12-13: las alertas no terminaban de ser precisas. ALERTA exige doble confirmación (bot/precision.py): partido con referencias sharp de acuerdo; prop NBA con modelo Y frecuencia reciente que supere la cuota con margen. Sin confirmación baja a cerca/observación. Ranking por calidad (EV capado), no EV bruto. Sesión departamento 2026-12-14 (bajo riesgo, reversible): partido solo ALERTA con doble referencia; props EV conservador >=+5% y <=+15%, margen frecuencia +8pp, muestra >=18, brecha modelo-frecuencia <=15pp, prior Beta(5,5), cuota <=2,20, minutos >=20, Day-To-Day/Questionable nunca ALERTA; combinada patas >=+1% y EV combinado >=+4%. Auditoría 2026-12-16: cada pata de combinada debe pasar además la misma doble confirmación que en solitario (doble referencia de acuerdo, sin veto del modelo, no inminente); combinar no blanquea una pata bloqueada.",
     "game_min_odds": 1.25,
     "game_max_odds": 3.2,
     "game_max_reference_spread": 0.05,
@@ -57,7 +57,7 @@
     "min_combined_odds": 1.5,
     "min_leg_fair_probability": 0.65,
     "top": 5,
-    "note": "Pedido por usuario el 2026-12-13: busca cuotas por encima de 1,50 y no le importa combinar dos partidos si la estadística es muy favorable. Sección en el estudio con las mejores combinadas dobles de partidos DISTINTOS (nunca del mismo, por correlación), cada pata con probabilidad justa >= 65% y cuota total Winamax > 1,50, ordenadas por EV combinado (prob. conjunta = producto de probabilidades justas). Mismo marcado alerta/cerca/sin valor. Combinar multiplica también el margen de la casa: solo hay valor si las patas ya están bien pagadas. En --scan, sin peticiones extra, la mejor combinada entra como alerta registrada si su EV supera el umbral (una por escaneo)."
+    "note": "Pedido por el usuario el 2026-12-13: busca cuotas por encima de 1,50 y no le importa combinar dos partidos si la estadística es muy favorable. Sección en el estudio con las mejores combinadas dobles de partidos DISTINTOS (nunca del mismo, por correlación), cada pata con probabilidad justa >= 65% y cuota total Winamax > 1,50, ordenadas por EV combinado (prob. conjunta = producto de probabilidades justas). Mismo marcado alerta/cerca/sin valor. Combinar multiplica también el margen de la casa: solo hay valor si las patas ya están bien pagadas. En --scan, sin peticiones extra, la mejor combinada entra como alerta registrada si su EV supera el umbral (una por escaneo)."
   },
   "bookmakers": [
     {
@@ -273,12 +273,12 @@
     "nba_official": {
       "status": "cliente conectado sin clave (bot/nba_official.py), pero verificado 2026-12-13: CDN HTTP 403 y Stats timeout desde este entorno; ESPN actua de respaldo automático",
       "note": "Endpoints publicos de la liga, no API oficial soportada: pueden cambiar/bloquear; fallos controlados.",
-      "cache_dir": "data/caché/nba"
+      "cache_dir": "data/cache/nba"
     },
     "espn_nba": {
       "status": "respaldo NBA sin clave (bot/espn_nba.py): marcador, clasificación, lesiones, medias de jugadores y estadísticas de equipo; verificado OK 2026-12-13",
       "note": "API publica no oficial de ESPN: puede cambiar/bloquear sin aviso. Fallback automático cuando la NBA oficial falla; la salida registra la fuente. Cache diaria en datos lentos.",
-      "cache_dir": "data/caché/espn-nba"
+      "cache_dir": "data/cache/espn-nba"
     },
     "oddspapi": {
       "status": "conectado (clave gratuita vía segura custom.odds-papi); escaneo prepartido winamax.es vs pinnacle; directo no incluido en gratis (403)",
@@ -313,7 +313,7 @@
       "scan": {
         "window_hours": 48,
         "scans_per_day": 2,
-        "max_fixtures_per_scan": 4,
+        "max_fixtures_per_scan": 8,
         "max_requests_per_scan": 6,
         "candidate_slug": "winamax.es",
         "candidate_label": "Winamax ES",
@@ -322,11 +322,11 @@
           "polymarket"
         ],
         "reference_note": "Pinnacle 70% + Polymarket 30% (mejora 3, 2026-12-13): media ponderada de probabilidades de-vig Shin; antes mediana a partes iguales con de-vig proporcional. Polymarket SOLO referencia informativa, nunca casa donde apostar: sin licencia DGOJ en Espana. Si falta una referencia se sigue con la otra renormalizada; el desacuerdo entre referencias sigue vetando la alerta en precision.py.",
-        "catalog_cache": "data/caché/oddspapi/catalog.json",
+        "catalog_cache": "data/cache/oddspapi/catalog.json",
         "catalog_ttl_days": 30,
-        "fixtures_cache": "data/caché/oddspapi/fixtures.json",
-        "fixtures_cache_ttl_hours": 6,
-        "note": "Fixtures por deporte (sportId 10/11, verificado en vivo 2026-12-13 que /fixtures devuelve tournamentId para filtrar las 6 competiciones): 2 peticiones por escaneo en vez de 6, y con caché de 6 h el segundo escaneo del día reutiliza la lista y gasta solo en odds. Objetivo <=6 peticiones/escaneo (2 fixtures + hasta 4 odds; con caché, hasta 6 odds). Cálculo honesto: 250/mes a 2 escaneos/día da ~4 peticiones/escaneo en un mes completo (250/30/2=4,16), no 12/día todo el mes; el tope automático reparte el presupuesto restante entre los escaneos que quedan del mes y degrada partidos por escaneo cuando hace falta (p. ej. mes completo: 4/escaneo = 2 fixtures + 2 odds, o 4 odds con caché). --scan-max-requests manual salta el tope automático en --scan.",
+        "fixtures_cache": "data/cache/oddspapi/fixtures.json",
+        "fixtures_cache_ttl_hours": 11,
+        "note": "Fixtures por deporte (sportId 10/11, verificado en vivo 2026-12-13 que /fixtures devuelve tournamentId para filtrar las 6 competiciones): 2 peticiones por escaneo en vez de 6, y con caché de 11 h y rango fijo de 4 días el escaneo de noche reutiliza la lista y gasta solo en odds. Objetivo <=6 peticiones/escaneo (2 fixtures + hasta 4 odds; con caché, hasta 6 odds). Cálculo honesto: 250/mes a 2 escaneos/día da ~4 peticiones/escaneo en un mes completo (250/30/2=4,16), no 12/día todo el mes; el tope automático reparte el presupuesto restante entre los escaneos que quedan del mes y degrada partidos por escaneo cuando hace falta (p. ej. mes completo: 4/escaneo = 2 fixtures + 2 odds, o 4 odds con caché). --scan-max-requests manual salta el tope automático en --scan.",
         "reference_weights": {
           "pinnacle": 0.7,
           "polymarket": 0.3
@@ -335,7 +335,7 @@
       },
       "estudio": {
         "window_hours": 36,
-        "max_fixtures": 6,
+        "max_fixtures": 8,
         "output_dir": "estudios",
         "note": "Modo estudio (--estudio): informe de análisis con el EV de cada selección ordenado, marcado alerta (>= umbral) / cerca (0 a umbral, solo contexto, no recomendación) / sin valor, sección de combinadas dobles >1,50 de partidos distintos (ver sección combinadas), props NBA activas de Winamax ES con proyección y frecuencia 5/10/20, y lesiones ESPN. Respeta siempre el tope automático de presupuesto (como --scan) y reutiliza la caché de fixtures; reparte los partidos entre competiciones. Guarda el informe en estudios/AAAA-MM-DD-HHMM.md. No registra alertas ni envía Telegram."
       }

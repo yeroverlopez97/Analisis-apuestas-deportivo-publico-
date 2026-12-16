@@ -151,7 +151,7 @@ def _make_scanner(config: dict, conn) -> tuple[OddsPapiScanner, dict]:
         fixtures_cache_path=BASE / scan_cfg.get(
             "fixtures_cache", "data/cache/oddspapi/fixtures.json"),
         fixtures_cache_ttl_hours=scan_cfg.get(
-            "fixtures_cache_ttl_hours", 6),
+            "fixtures_cache_ttl_hours", 11),
         scans_per_day=scan_cfg.get("scans_per_day", 2),
         combinadas_enabled=config.get("combinadas", {}).get(
             "enabled", True),
@@ -164,8 +164,20 @@ def _make_scanner(config: dict, conn) -> tuple[OddsPapiScanner, dict]:
         reference_weights=scan_cfg.get("reference_weights"),
         devig_method=scan_cfg.get("devig_method", "shin"),
         football_model=_football_shadow_model(config),
+        recent_fixture_ids=_recent_fixture_ids(conn),
     )
     return scanner, scan_cfg
+
+
+def _recent_fixture_ids(conn) -> set[str]:
+    """Fixtures evaluados en 8 h: no recomprar odds si hay nuevos."""
+    try:
+        rows = conn.execute(
+            "SELECT DISTINCT fixture_id FROM evaluations "
+            "WHERE created_at >= datetime('now', '-8 hours')").fetchall()
+        return {str(r[0]) for r in rows if r[0]}
+    except Exception:
+        return set()
 
 
 def _football_shadow_model(config: dict):

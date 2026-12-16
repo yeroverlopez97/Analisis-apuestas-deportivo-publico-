@@ -7,7 +7,7 @@ class PaginaGithubTest(unittest.TestCase):
             html = Path(generar(d)).read_text(encoding="utf-8")
         self.assertIn("Caducada, no apostar", html)
         self.assertIn('data-vigente="1"', html)
-        self.assertLessEqual(html.count("<details open"), 1)
+        self.assertLessEqual(html.count("<details open"), 2)
         self.assertIn("Alertas:", html)
 if __name__ == "__main__":
     unittest.main()

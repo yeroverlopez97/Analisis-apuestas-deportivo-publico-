@@ -163,8 +163,8 @@ def generar(destino=None):
         if not datos:
             return "<p class='muted'>Nada por ahora.</p>"
         out = []
-        for partido, items in datos.items():
-            out.append(f"<details{' open' if abrir else '' }><summary>{html.escape(partido)} "
+        for idx, (partido, items) in enumerate(datos.items()):
+            out.append(f"<details{' open' if abrir and idx == 0 else '' }><summary>{html.escape(partido)} "
                        f"<span class='muted'>({len(items)})</span></summary>"
                        + "".join(render(i) for i in items) + "</details>")
         return "".join(out)
@@ -218,7 +218,7 @@ nav button.activo{{color:var(--lime);font-weight:700}}
 <p class="muted">Muestra pequeña: orienta, no demuestra ventaja. Sin bankroll ni datos personales en esta página.</p>
 <p class="muted">En esta foto también van: Picks agrupados por partido, Señales de hoy/madrugada, NBA jugadores, Partidos, Consultorio/Preguntar, Historial y Rendimiento. Toca las pestañas de abajo.</p></section>
 <section id="picks"><h2>Picks del último estudio</h2><p class="muted">{html.escape(titulo_estudio)}</p>
-{grupos_html(grupos, pick_html)}
+{grupos_html(grupos, pick_html, abrir=True)}
 <p class="muted">«Cerca» es observación para estudiar, no recomendación. ALERTA solo con doble confirmación.</p></section>
 <section id="senales"><h2>Señales</h2>{senales_html}</section>
 <section id="nba"><h2>NBA · Jugadores</h2>{nba_html}</section>

@@ -180,6 +180,53 @@ def health_report(base: Path, conn, monthly_limit: int = 250,
             warnings.append(
                 f"exportación de {name} con hora futura "
                 f"({abs(age_hours):.0f} h): revisar el reloj")
+    # Cachés/coste fijo del próximo escaneo: una ruta mal escrita o
+    # un catálogo incompatible pueden comerse el pacing sin mirar
+    # partidos (fallo real 2026-12-16). Sin red.
+    try:
+        config = _load(base / "config.json")
+        sources = config.get("data_sources", {})
+        scan_cfg = sources.get("oddspapi", {}).get("scan", {})
+        fixed = 0
+        for label, raw in (
+                ("catálogo", scan_cfg.get("catalog_cache")),
+                ("fixtures", scan_cfg.get("fixtures_cache"))):
+            if raw and not (base / raw).exists():
+                warnings.append(
+                    f"caché de {label} no existe en la ruta de config "
+                    f"({raw}): el próximo escaneo gastaría en "
+                    "redescubrirla")
+                fixed += 3 if label == "catálogo" else 2
+        catalog_path = base / scan_cfg.get(
+            "catalog_cache", "data/cache/oddspapi/catalog.json")
+        if catalog_path.exists():
+            catalog = _load(catalog_path)
+            checks["catalogo_version"] = catalog.get("catalog_version")
+            if catalog.get("catalog_version") not in (None, 1, 2):
+                warnings.append("versión de catálogo incompatible")
+        fixtures_path = base / scan_cfg.get(
+            "fixtures_cache", "data/cache/oddspapi/fixtures.json")
+        ttl = float(scan_cfg.get("fixtures_cache_ttl_hours", 11))
+        if fixtures_path.exists():
+            entries = _load(fixtures_path)
+            ages = []
+            for entry in entries.values():
+                fetched = datetime.fromisoformat(entry["fetched_at"])
+                if fetched.tzinfo is None:
+                    fetched = fetched.replace(tzinfo=timezone.utc)
+                ages.append((now - fetched).total_seconds() / 3600)
+            checks["fixtures_cache_edad_horas"] = (
+                round(max(ages), 1) if ages else None)
+            if not ages or max(ages) > ttl:
+                fixed += 2
+        checks["coste_fijo_proximo_escaneo"] = fixed
+        if fixed >= 4:
+            warnings.append(
+                f"coste fijo previsto del próximo escaneo: {fixed} "
+                "peticiones antes de mirar cuotas; puede dejarlo "
+                "sin partidos con el pacing actual")
+    except Exception as exc:
+        warnings.append(f"cachés no comprobables: {exc}")
     try:
         from bot.oddspapi import OddsPapiBudget
         used = OddsPapiBudget(conn, monthly_limit=monthly_limit).used_this_month(now.date())

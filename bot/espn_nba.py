@@ -277,15 +277,18 @@ class EspnNbaClient:
         }
 
     # -- medias de jugadores (caché diaria, una llamada) ---------------------
-    def player_per_game_stats(self, limit: int = 100) -> list[dict]:
+    def player_per_game_stats(self, limit: int = 100,
+                              qualified: bool = True) -> list[dict]:
         """Medias por partido: minutos, puntos, rebotes, asistencias, triples.
 
-        Ordenado por puntos; solo jugadores cualificados por ESPN. Es la
-        foto de temporada, no últimos N partidos (eso lo daba NBA Stats).
+        Ordenado por puntos. qualified=False incluye rotación baja y
+        retornados (para casar líneas de props); es la foto de
+        temporada, no últimos N partidos.
         """
         query = urllib.parse.urlencode({
             "region": "us", "lang": "en", "contentorigin": "espn",
-            "isqualified": "true", "limit": limit,
+            "isqualified": "true" if qualified else "false",
+            "limit": limit,
             "sort": "offensive.avgPoints:desc",
         })
         payload = self._cached_json(f"{BY_ATHLETE_URL}?{query}")

@@ -190,14 +190,15 @@ class PropCoverageTest(unittest.TestCase):
             (blocks["seen_lines"], blocks["active_lines"],
              blocks["evaluated_lines"], blocks["in_scope"]),
             (1, 1, 0, False))
-        # Las cinco se evalúan y el lado «más» alerta con la misma
-        # doble confirmación; tapones no genera evaluación ni alerta.
+        # Las cinco se evalúan; sin doble conteo de frecuencia solo
+        # alertan las que el modelo también confirma.
         evaluated = [e for e in result.evaluations
                      if hasattr(e, "stat")]
         self.assertEqual({e.stat for e in evaluated}, FIVE_STATS)
         alert_stats = {e.stat for e in evaluated
                        if e.side == "over" and e.status == "alerta"}
-        self.assertEqual(alert_stats, FIVE_STATS)
+        self.assertEqual(alert_stats,
+                         {"player_assists", "player_threes"})
         self.assertTrue(any("Cobertura de props" in n
                             and "tapones 1 activas" in n
                             for n in result.notes))
