@@ -24,6 +24,7 @@ from bot.budget import (
 from bot.config import api_key_from_env, load_config
 from bot.espn_nba import EspnNbaClient, EspnNbaError, NbaWithEspnFallback
 from bot.estudio import format_estudio, save_estudio
+from bot.dunkapi_shadow import format_dunkapi_es, refresh_dunkapi
 from bot.free_sources import export_free_context, format_free_context_es
 from bot.performance import close_all_evaluations, \
     export_panel_performance
@@ -38,6 +39,8 @@ from bot.oddspapi_scan import (COMPETITIONS, EspnPropContext,
                               format_prop_coverage)
 from bot.panel_sync import export_panel_alerts
 from bot.precision import PrecisionConfig
+from bot.pitchapi_shadow import (format_pitchapi_es, merge_into_free_context,
+                                 refresh_pitchapi)
 from bot.propline import PropLineTracker
 from bot.providers import TheOddsApiProvider, bookmaker_aliases, get_provider
 from bot.storage import (
@@ -127,6 +130,17 @@ def _refresh_free_context(config: dict) -> None:
     except Exception as exc:  # nunca tumba escaneo/estudio
         print(f"Aviso: contexto gratuito no disponible: {exc}",
               file=sys.stderr)
+    try:  # PitchAPI sombra fútbol xG/alineaciones (caché 2 h)
+        _, pitch, _calls = refresh_pitchapi(BASE)
+        merge_into_free_context(BASE, pitch)
+        print(format_pitchapi_es(pitch))
+    except Exception as exc:
+        print(f"Aviso: PitchAPI no disponible: {exc}", file=sys.stderr)
+    try:  # DunkAPI sombra, máx. 1 refresco/20 h (9 créditos)
+        _, dunk, spent = refresh_dunkapi(BASE)
+        print(format_dunkapi_es(dunk, spent))
+    except Exception as exc:
+        print(f"Aviso: DunkAPI no disponible: {exc}", file=sys.stderr)
 
 def print_and_store(conn, alerts, notifier: TelegramNotifier | None = None) -> None:
     if not alerts:
@@ -366,6 +380,12 @@ def main(argv: list[str] | None = None) -> int:
                              "exporta data/contexto-fuentes.json)")
     parser.add_argument("--fuentes-horas", type=float, default=36,
                         help="ventana de --fuentes-gratis en horas")
+    parser.add_argument("--pitchapi", action="store_true",
+                        help="PitchAPI fútbol en sombra (xG/alineaciones "
+                             "cinco ligas; exporta data/pitchapi-contexto.json)")
+    parser.add_argument("--dunkapi", action="store_true",
+                        help="DunkAPI NBA en sombra (ritmo/quintetos/"
+                             "lesiones, 9 créditos, máx. 1/20 h)")
     parser.add_argument("--mymatch", action="store_true",
                         help="combinadas MyMatch NBA mismo partido "
                              "(3-5 patas líneas bajas, ESPN gratis sin "
@@ -482,6 +502,17 @@ def main(argv: list[str] | None = None) -> int:
     if args.fuentes_gratis:
         path, context = export_free_context(BASE, hours=args.fuentes_horas)
         print(format_free_context_es(context))
+        print(f"Exportado: {path}")
+        return 0
+    if args.pitchapi:
+        path, context, _calls = refresh_pitchapi(BASE, force=True)
+        merge_into_free_context(BASE, context)
+        print(format_pitchapi_es(context))
+        print(f"Exportado: {path}")
+        return 0
+    if args.dunkapi:
+        path, context, spent = refresh_dunkapi(BASE)
+        print(format_dunkapi_es(context, spent))
         print(f"Exportado: {path}")
         return 0
     if args.mymatch:

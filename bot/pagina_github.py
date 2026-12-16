@@ -376,11 +376,28 @@ def _secciones_foto(foto):
     return sen, nba, par, con
 
 
-def _seccion_fuentes(datos, ahora):
-    """Contexto gratuito en sombra: qué aporta cada fuente, sin picks."""
+def _seccion_fuentes(datos, ahora, dunk=None):
+    dunk_html = ""
+    if dunk:
+        equipos = sorted(dunk.get("team_stats") or [],
+                         key=lambda t: -(t.get("pace") or 0))[:5]
+        ritmo = " · ".join(
+            f"{html.escape(str(t.get('abbrev','')))} {t.get('pace')}"
+            for t in equipos)
+        dunk_html = (
+            "<article class='card'><strong>DunkAPI NBA (sombra)</strong>"
+            f"<p>{len(dunk.get('injuries') or [])} lesiones · "
+            f"{len(dunk.get('starting_lineups') or [])} partidos con "
+            f"quinteto esperado/confirmado · "
+            f"{len(dunk.get('team_stats') or [])} equipos con ritmo y "
+            "eficiencia. No crea alertas.</p>"
+            f"<p class='muted'>Ritmo más alto: {ritmo} · créditos "
+            f"quedan {dunk.get('credits_remaining')} de 500/mes.</p>"
+            "</article>")
+    # Contexto gratuito en sombra: qué aporta cada fuente, sin picks.
     if not datos:
-        return ("<p class='muted'>Foto de fuentes gratuitas pendiente "
-                "(python3 main.py --fuentes-gratis).</p>")
+        return dunk_html or ("<p class='muted'>Foto de fuentes gratuitas "
+                             "pendiente (python3 main.py --fuentes-gratis).</p>")
     cov = datos.get("coverage") or {}
     out = [_frescura("fuentes gratuitas", datos.get("generated_at"), ahora),
            "<p class='llano'>Contexto para estudiar mejor. <b>No crea "
@@ -403,7 +420,24 @@ def _seccion_fuentes(datos, ahora):
             + (f"<p class='muted'>{html.escape(fuente['attribution'])}</p>"
                if fuente.get("attribution") else "")
             + "</article>")
+    if dunk_html:
+        out.append(dunk_html)
     out.append(_ver_mas(tarjetas, 3, "Ver más fuentes"))
+    pitch = datos.get("pitchapi") or {}
+    for m in (pitch.get("matches") or [])[:12]:
+        detalle = []
+        lin = m.get("lineups") or {}
+        if lin.get("any_published"):
+            detalle.append("alineación confirmada" if lin.get("any_confirmed") else "alineación prevista")
+        xg = m.get("recent_xg") or {}
+        for lado in ("home", "away"):
+            row = xg.get(lado)
+            if row:
+                detalle.append(f"{row.get('team')} xG {str(row.get('xg_for_per_match')).replace('.', ',')}/partido")
+        partidos_pitch = (f"<article class='card'><strong>{html.escape(m.get('event',''))}</strong>"
+            f"<div class='muted'>PitchAPI · {html.escape(m.get('competition',''))} · "
+            f"{_hora(m.get('start_utc'))} · {html.escape(' · '.join(detalle) or 'sin alineación aún')}</div></article>")
+        out.append(partidos_pitch)
     partidos = []
     for m in datos.get("matches") or []:
         detalle = []
@@ -438,7 +472,8 @@ def generar(destino=None):
     ahora = datetime.now(timezone.utc).astimezone(CANARY)
     senales_html, nba_html, partidos_html, consultorio_html = _secciones_foto(foto_datos)
     fuentes_datos = _load("contexto-fuentes.json")
-    fuentes_html = _seccion_fuentes(fuentes_datos, ahora)
+    fuentes_html = _seccion_fuentes(fuentes_datos, ahora,
+                                    _load("dunkapi-contexto.json"))
     mymatch_datos = _load("mymatch.json")
     mymatch_html = _seccion_mymatch(mymatch_datos, ahora)
     n_mymatch = len(mymatch_datos.get("candidates", []))
