@@ -19,7 +19,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from .oddspapi_scan import StudyFixture, StudyResult, normalize_player_name
+from .oddspapi_scan import (StudyFixture, StudyResult,
+                            format_prop_coverage,
+                            normalize_player_name)
 
 CANARY = ZoneInfo("Atlantic/Canary")
 
@@ -107,6 +109,24 @@ def format_estudio(result: StudyResult, *, generated_at: datetime,
     for note in result.notes:
         lines.append(f"- Nota: {note}")
     lines.append("")
+    lines.append("## Cobertura de props NBA")
+    lines.append("")
+    if result.basketball_fixtures_observed:
+        lines.append(
+            f"En {result.basketball_fixtures_observed} partido(s) NBA "
+            f"con libro de {candidate_label}: "
+            + format_prop_coverage(result.prop_coverage) + ".")
+        lines.append(
+            "Un mercado acordado a cero significa sin línea activa "
+            "en el feed en esta pasada, no que el mercado no exista; "
+            "los tipos fuera del alcance se cuentan pero no se "
+            "evalúan ni alertan.")
+    else:
+        lines.append(
+            "Cobertura no observada en esta pasada: ningún partido "
+            f"NBA con libro de {candidate_label} entre los mirados. "
+            "No mirado no es lo mismo que sin líneas en el feed.")
+    lines.append("")
 
     # Ranking general por calidad/precisión (nivel + EV capado):
     # un EV de modelo sin confirmar no encabeza sobre un pick sharp.
@@ -170,6 +190,12 @@ def format_estudio(result: StudyResult, *, generated_at: datetime,
                     detail = f" · {row['detail']}" if row.get("detail") else ""
                     lines.append(f"- {row.get('player')} ({row.get('team')}): "
                                  f"{row.get('status')}{detail}")
+                lines.append("")
+            if fixture.prop_coverage_observed:
+                lines.append(
+                    "Cobertura de props en este partido: "
+                    + format_prop_coverage(fixture.prop_coverage)
+                    + ".")
                 lines.append("")
             if fixture.props:
                 lines.append(

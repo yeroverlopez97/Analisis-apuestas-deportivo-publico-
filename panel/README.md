@@ -116,12 +116,28 @@ línea entera son `void` (push).
       "profit_units_flat": 0.0, "mean_odds": 0.0, "mean_ev": 0.0,
       "mean_fair_probability": 0.0, "clv_mean": null, "clv_n": 0,
       "small_sample": true, "small_sample_warning": "..."},
-    "by_sport": {}, "by_market": {}, "by_confidence": {},
-    "by_status": {}
+    "by_sport": {}, "by_competition": {},
+    "football_by_competition": {"LaLiga": {}, "Premier League": {},
+      "Bundesliga": {}, "Serie A": {}, "Ligue 1": {}},
+    "by_market": {}, "by_confidence": {}, "by_status": {}
   },
   "evaluations": {
-    "overall": {}, "by_sport": {}, "by_market": {},
-    "by_confidence": {}, "by_status": {}
+    "overall": {}, "by_sport": {}, "by_competition": {},
+    "football_by_competition": {},
+    "by_market": {}, "by_confidence": {}, "by_status": {}
+  },
+  "football_by_competition": {},
+  "market_coverage": {
+    "latest_feed_observation": null,
+    "prop_markets": {
+      "player_points": {"stat": "player_points", "label": "puntos",
+        "market_label": "Puntos del jugador", "in_scope": true,
+        "evaluated_lines": 0, "evaluated_sides": 0,
+        "closed_sides": 0, "alerts": 0, "alerts_closed": 0,
+        "feed": null,
+        "feed_status": "sin observación del feed registrada todavía"}
+    },
+    "note": "..."
   }
 }
 ```
@@ -136,3 +152,37 @@ deduplicadas, `n_total`, `n_pending`, `won/lost/push`, `hit_rate`,
 personales. En `panel-alertas.json` cada alerta añade además
 `closing_odds`, `clv`, `closing_source`, `closing_snapshot_at` y
 `closing_minutes_to_start` (null si no hay foto válida de cierre).
+
+## Fase 2: reparto, cobertura de props y rendimiento por liga (2026-12-16)
+
+El escaneo (`--scan`) elige partidos con reparto equilibrado entre
+las 6 competiciones dentro del mismo tope/presupuesto: primero lo
+que empieza en ≤6 h, después rondas de un partido por competición
+con prioridad ≤14 h («última oportunidad») y ≤24 h, y orden
+rotativo por día/tramo mañana-noche para que ninguna liga quede
+siempre fuera cuando el tope es menor que 6. La salida del escaneo
+y el informe de estudio dicen el reparto y la **cobertura de props
+por tipo** (vistas/activas/inactivas o incompletas/evaluadas):
+puntos, rebotes, asistencias, triples y
+puntos+rebotes+asistencias siempre, también a cero («sin línea
+activa en el feed»); otros tipos del feed (p. ej. tapones) se
+cuentan como solo cobertura, sin evaluarse ni alertar.
+
+En `panel-rendimiento.json`, `alerts` y `evaluations` añaden
+`by_competition` y `football_by_competition` (las cinco ligas
+siempre, también a cero; el bloque de primer nivel
+`football_by_competition` repite el de evaluaciones). El bloque
+`market_coverage.prop_markets` trae los cinco mercados acordados
+siempre presentes, con `evaluated_lines`/`evaluated_sides`/
+`closed_sides` históricos deduplicados, `alerts`/`alerts_closed`,
+la foto `feed` de la última observación real guardada en
+escaneo/estudio (`seen_lines`, `active_lines`,
+`inactive_or_incomplete_lines`, `evaluated_lines`,
+`evaluated_sides`, `in_scope`) y `feed_status` listo para mostrar:
+«con línea activa en la última observación», «sin línea activa en
+el feed… (solo inactivas o incompletas)», «sin línea Winamax en el
+feed en la última observación» o «sin observación del feed
+registrada todavía» cuando `latest_feed_observation` es null (no
+mirado no es sin líneas). Tipos fuera del alcance vistos en la foto
+aparecen con `in_scope: false`. Así el panel puede decir «sin línea
+Winamax en el feed» en vez de que el mercado desaparezca.

@@ -12,7 +12,12 @@ Flujo de un escaneo (solo alertas, nunca apuesta):
    El catálogo /markets es enorme (~74k): se cachea solo lo que usa el
    bot y no se pide en cada escaneo (TTL configurable, 30 días).
 2. Fixtures próximos en la ventana (48 h por defecto), solo no
-   empezados y con hasOdds, priorizando los más cercanos. Se piden
+   empezados y con hasOdds. El escaneo los reparte entre las 6
+   competiciones sin gastar más peticiones: primero lo inminente
+   (empieza en <=6 h, por hora) y después rondas de un partido por
+   competición, con el orden de competiciones rotando por día y
+   tramo (mañana/noche) para que ninguna liga quede siempre fuera
+   cuando el tope es menor que 6. Se piden
    por deporte (sportId 10 fútbol / 11 baloncesto, verificado en
    vivo el 2026-12-13 que /fixtures acepta sportId y devuelve
    tournamentId en cada fixture): 2 peticiones para las 6
@@ -36,8 +41,12 @@ Flujo de un escaneo (solo alertas, nunca apuesta):
 4. Mercados de jugador NBA: solo props ACTIVAS de winamax.es (nunca
    de otra casa como si fueran suyas), evaluadas con el modelo de
    proyección (medias de temporada ESPN) y el hit-rate de últimos
-   5/10/20 partidos como contexto. Si Winamax no trae props activas,
-   queda constancia en la salida; no se inventan líneas.
+   5/10/20 partidos como contexto. La cobertura se cuenta por tipo
+   (puntos, rebotes, asistencias, triples, PRA y cualquier otro
+   tipo activo o inactivo que traiga el feed, p. ej. tapones):
+   vistas, activas y evaluadas. Si un mercado acordado no trae
+   línea activa, se dice «sin línea activa en el feed»; no se
+   inventan líneas ni se evalúan tipos fuera del alcance.
 
 Mercados de partido comparados (misma línea en ambas casas, solo
 líneas .5 en hándicap/totales para que sean binarios sin empate, y
@@ -106,6 +115,35 @@ PROP_TYPE_TO_STAT = {
     "playertotals-ptsassreb": "player_points_rebounds_assists",
 }
 
+# Orden y etiquetas de cobertura de props. Los cinco primeros son
+# el alcance acordado; cualquier otro tipo que traiga el feed se
+# cuenta como cobertura (vista/activa) pero no se evalúa ni alerta.
+PROP_COVERAGE_ORDER = (
+    "player_points", "player_rebounds", "player_assists",
+    "player_threes", "player_points_rebounds_assists",
+)
+PROP_COVERAGE_LABELS = {
+    "player_points": "puntos",
+    "player_rebounds": "rebotes",
+    "player_assists": "asistencias",
+    "player_threes": "triples",
+    "player_points_rebounds_assists": "puntos+rebotes+asistencias",
+    "playertotals-blocks": "tapones",
+    "playertotals-steals": "robos",
+    "playertotals-turnovers": "pérdidas",
+    "playertotals-ptsreb": "puntos+rebotes",
+    "playertotals-ptsass": "puntos+asistencias",
+    "playertotals-rebass": "rebotes+asistencias",
+    "playertotals-blockssteals": "tapones+robos",
+}
+# v2: el catálogo cachea también tipos de prop fuera del alcance
+# para poder contar su cobertura; una caché v1 no los conoce.
+CATALOG_VERSION = 2
+# Reparto de partidos del escaneo (fase 2): inminente manda; el
+# resto rota por competición. Ver _balanced_fixtures.
+SCAN_IMMINENT_HOURS = 6.0
+SCAN_LAST_CHANCE_HOURS = 14.0
+
 _STAT_FIELD = {
     "player_points": "points",
     "player_rebounds": "rebounds",
@@ -123,7 +161,9 @@ def _relevant_market(market: dict) -> bool:
             "1x2", "totals", "bothteamsscore", "spreads")
     if sport == 11:
         if market.get("playerProp"):
-            return period == "result" and mtype in PROP_TYPE_TO_STAT
+            # Todos los tipos de prop: los cinco acordados se
+            # evalúan; el resto solo se cuenta en cobertura.
+            return period == "result"
         return period == "result" and mtype in ("moneyline", "spreads", "totals")
     return False
 
@@ -516,6 +556,10 @@ class StudyFixture:
     selections: list[StudySelection] = field(default_factory=list)
     props: list[StudyProp] = field(default_factory=list)
     props_seen: int = 0
+    # Cobertura por tipo de prop en este partido y si se pudo
+    # observar el libro de Winamax (sin libro no es «cero líneas»).
+    prop_coverage: dict = field(default_factory=dict)
+    prop_coverage_observed: bool = False
     notes: list[str] = field(default_factory=list)
 
     @property
@@ -556,6 +600,19 @@ class StudyResult:
         return [*self.all_selections, *self.all_props]
 
     @property
+    def prop_coverage(self) -> dict:
+        """Cobertura de props agregada de los partidos NBA mirados."""
+        merged: dict = {}
+        for fixture in self.fixtures:
+            if fixture.prop_coverage_observed:
+                _merge_prop_coverage(merged, fixture.prop_coverage)
+        return merged
+
+    @property
+    def basketball_fixtures_observed(self) -> int:
+        return sum(f.prop_coverage_observed for f in self.fixtures)
+
+    @property
     def all_props(self) -> list[StudyProp]:
         rows = [p for f in self.fixtures for p in f.props]
         return sorted(rows, key=lambda p: quality_sort_key(p.assessment),
@@ -575,6 +632,11 @@ class ScanResult:
     effective_max_requests: int = 0
     winamax_props_seen: int = 0
     props_evaluated: int = 0
+    # Fase 2: reparto por competición y cobertura de props por tipo.
+    fixtures_by_competition_seen: dict = field(default_factory=dict)
+    fixtures_by_competition_selected: dict = field(default_factory=dict)
+    basketball_fixtures_scanned: int = 0
+    prop_coverage: dict = field(default_factory=dict)
     # Selecciones de partido ya calculadas (sin peticiones extra) y
     # combinadas dobles derivadas; solo la mejor, si supera el
     # umbral, entra en alerts como una alerta más.
@@ -719,6 +781,7 @@ class OddsPapiScanner:
                     "outcomes": market.get("outcomes") or [],
                 }
         catalog = {
+            "catalog_version": CATALOG_VERSION,
             "fetched_at": self.now.isoformat(timespec="seconds"),
             "tournaments": tournaments,
             "markets": markets,
@@ -745,6 +808,8 @@ class OddsPapiScanner:
             fetched = fetched.replace(tzinfo=timezone.utc)
         if self.now - fetched > timedelta(days=self.catalog_ttl_days):
             return None
+        if catalog.get("catalog_version") != CATALOG_VERSION:
+            return None  # caché antigua sin tipos de prop de cobertura
         if not catalog.get("tournaments") or not catalog.get("markets"):
             return None
         return catalog
@@ -781,9 +846,26 @@ class OddsPapiScanner:
             catalog = self.catalog()
             fixtures = self._fixtures(catalog, competition_ids, window_hours)
             result.fixtures_seen = len(fixtures)
+            result.fixtures_by_competition_seen = _count_by_competition(
+                fixtures)
             # Lo que quede tras fixtures manda sobre max_fixtures.
+            # Reparto justo entre competiciones dentro del mismo
+            # tope: inminente primero, luego rondas con rotación.
             odds_room = max(0, effective - self._requests)
-            for fixture in fixtures[:min(max_fixtures, odds_room)]:
+            chosen = _balanced_fixtures(
+                fixtures, min(max_fixtures, odds_room), self.now)
+            result.fixtures_by_competition_selected = \
+                _count_by_competition(chosen)
+            if fixtures:
+                result.notes.append(
+                    "Reparto de partidos: "
+                    + _format_competition_counts(
+                        result.fixtures_by_competition_selected)
+                    + f" de {len(chosen)} mirados "
+                    f"({len(fixtures)} en ventana: "
+                    + _format_competition_counts(
+                        result.fixtures_by_competition_seen) + ").")
+            for fixture in chosen:
                 if not self._scan_fixture(catalog, fixture, result):
                     break  # 429 o límite del escaneo: parar
         except OddsPapiBudgetExceeded as exc:
@@ -794,6 +876,16 @@ class OddsPapiScanner:
         # peticiones extra. Solo la mejor, y solo si supera el mismo
         # umbral que el resto, entra como alerta (una por escaneo
         # para no inundar); el contrato de aviso no cambia.
+        if result.basketball_fixtures_scanned:
+            result.notes.append(
+                "Cobertura de props de "
+                f"{self.candidate_label}: "
+                + format_prop_coverage(result.prop_coverage) + ".")
+        elif result.fixtures_scanned:
+            result.notes.append(
+                "Cobertura de props no observada: el reparto no "
+                "incluyó ningún partido NBA con libro de "
+                f"{self.candidate_label} en esta pasada.")
         result.combinadas = self._combinadas(result.selections)
         if result.combinadas and result.combinadas[0].status == "alerta":
             result.alerts.append(
@@ -898,16 +990,22 @@ class OddsPapiScanner:
         if candidate is None:
             study_fixture.notes.append(
                 f"Sin cuotas activas de {self.candidate_label} en el feed.")
-        elif not references:
-            study_fixture.notes.append(
-                "Sin referencias sharp activas "
-                f"({'/'.join(self.reference_slugs)}); no se compara.")
         else:
-            study_fixture.selections = self._match_selections(
-                catalog, fixture, comp, event, candidate, references)
-            study_fixture.props, study_fixture.props_seen = \
-                self._prop_studies(catalog, fixture, comp, event,
-                                   candidate, study_fixture.notes)
+            if not references:
+                study_fixture.notes.append(
+                    "Sin referencias sharp activas "
+                    f"({'/'.join(self.reference_slugs)}); los mercados "
+                    "de partido no se comparan (las props sí se "
+                    "estudian: no dependen de la referencia sharp).")
+            else:
+                study_fixture.selections = self._match_selections(
+                    catalog, fixture, comp, event, candidate, references)
+            (study_fixture.props, study_fixture.props_seen,
+             study_fixture.prop_coverage) = self._prop_studies(
+                catalog, fixture, comp, event, candidate,
+                study_fixture.notes)
+            study_fixture.prop_coverage_observed = (
+                comp["sport"] == "basketball")
         result.fixtures.append(study_fixture)
         return True
 
@@ -1006,22 +1104,30 @@ class OddsPapiScanner:
         return selections
 
     def _prop_studies(self, catalog, fixture, comp, event, candidate,
-                      notes: list[str]) -> tuple[list[StudyProp], int]:
-        """Props activas de Winamax ES con proyección, EV y frecuencia."""
+                      notes: list[str]) -> tuple[list[StudyProp], int, dict]:
+        """Props activas de Winamax ES con proyección, EV y frecuencia.
+
+        Devuelve también la cobertura por tipo: líneas vistas,
+        activas y evaluadas de los cinco mercados acordados y de
+        cualquier otro tipo que traiga el feed (ese resto se cuenta,
+        no se evalúa). Sin línea activa se dice, no desaparece.
+        """
         if comp["sport"] != "basketball":
-            return [], 0
-        props = _active_props(catalog, candidate)
+            return [], 0, {}
+        props, coverage = _prop_feed(catalog, candidate)
         if not props:
             notes.append(
                 f"{self.candidate_label} no trae props de jugador activas "
-                "en el feed gratuito para este partido; sin líneas que "
-                "estudiar (no se inventan).")
-            return [], 0
+                "de los mercados acordados en el feed gratuito "
+                "para este partido; sin líneas que estudiar (no se "
+                "inventan). Cobertura: "
+                + format_prop_coverage(coverage) + ".")
+            return [], 0, coverage
         if self.prop_context is None:
             notes.append(
                 f"{len(props)} props activas de {self.candidate_label}, "
                 "pero sin fuente de estadísticas de jugador conectada.")
-            return [], len(props)
+            return [], len(props), coverage
         rows: list[StudyProp] = []
         for prop in props:
             try:
@@ -1154,7 +1260,14 @@ class OddsPapiScanner:
                     precision_cfg=self.precision_cfg))
         rows.sort(key=lambda p: quality_sort_key(p.assessment),
                   reverse=True)
-        return rows, len(props)
+        evaluated_lines: dict[str, set] = {}
+        for row in rows:
+            evaluated_lines.setdefault(row.stat, set()).add(
+                (row.player, row.line))
+            coverage[row.stat]["evaluated_sides"] += 1
+        for stat, lines in evaluated_lines.items():
+            coverage[stat]["evaluated_lines"] = len(lines)
+        return rows, len(props), coverage
 
     def _fixtures(self, catalog, competition_ids, window_hours) -> list[dict]:
         ids = competition_ids or list(COMPETITIONS)
@@ -1299,10 +1412,18 @@ class OddsPapiScanner:
                 f"{comp['name']} · {event}: sin cuotas activas de "
                 f"{self.candidate_label} en el feed.")
             return True
+        if comp["sport"] == "basketball":
+            result.basketball_fixtures_scanned += 1
         if not references:
             result.notes.append(
                 f"{comp['name']} · {event}: sin referencias sharp activas "
-                f"({'/'.join(self.reference_slugs)}); no se compara.")
+                f"({'/'.join(self.reference_slugs)}); los mercados de "
+                "partido no se comparan (las props NBA sí se evalúan).")
+            alerts = self._prop_alerts(catalog, fixture, comp, event,
+                                       candidate, result)
+            alerts.sort(key=lambda a: (a.quality or 0.0, a.ev),
+                        reverse=True)
+            result.alerts.extend(alerts[: self.max_alerts_per_fixture])
             return True
         # Mismo payload, sin peticiones extra: todo lo evaluado va
         # al registro completo (incluido el hándicap de fútbol);
@@ -1406,25 +1527,14 @@ class OddsPapiScanner:
                      candidate, result: ScanResult) -> list[Alert]:
         if comp["sport"] != "basketball":
             return []
-        props = _active_props(catalog, candidate)
-        result.winamax_props_seen += len(props)
-        if not props:
-            result.notes.append(
-                f"{comp['name']} · {event}: {self.candidate_label} no "
-                "trae props de jugador activas en el feed gratuito; "
-                "sin líneas que evaluar (no se inventan).")
-            return []
-        if self.prop_context is None:
-            result.notes.append(
-                f"{comp['name']} · {event}: {len(props)} props activas de "
-                f"{self.candidate_label}, pero sin fuente de estadísticas "
-                "de jugador conectada; no se evalúan.")
-            return []
         # Misma evaluación que el estudio (modelo + frecuencia): así
         # el registro completo guarda también las props que no
-        # alertan, sin duplicar la lógica ni gastar peticiones.
-        evaluated, _seen = self._prop_studies(
+        # alertan, sin duplicar la lógica ni gastar peticiones. La
+        # cobertura por tipo se agrega al resultado del escaneo.
+        evaluated, seen, coverage = self._prop_studies(
             catalog, fixture, comp, event, candidate, result.notes)
+        result.winamax_props_seen += seen
+        _merge_prop_coverage(result.prop_coverage, coverage)
         result.evaluations.extend(evaluated)
         result.props_evaluated += len({
             (prop.player, prop.stat, prop.line) for prop in evaluated})
@@ -1453,6 +1563,102 @@ class OddsPapiScanner:
                             if getattr(prop, "start_time", None) else None),
             ))
         return alerts
+
+def _count_by_competition(fixtures: list[dict]) -> dict:
+    counts: dict[str, int] = {}
+    for fixture in fixtures:
+        comp_id = fixture.get("_competition_id") or "sin_competicion"
+        counts[comp_id] = counts.get(comp_id, 0) + 1
+    return counts
+
+
+def _format_competition_counts(counts: dict) -> str:
+    parts = []
+    for comp_id in COMPETITIONS:
+        if counts.get(comp_id):
+            parts.append(
+                f"{COMPETITIONS[comp_id]['name']} {counts[comp_id]}")
+    for comp_id, count in sorted(counts.items()):
+        if comp_id not in COMPETITIONS and count:
+            parts.append(f"{comp_id} {count}")
+    return ", ".join(parts) if parts else "ninguna competición"
+
+
+def _competition_rotation(now: datetime) -> dict[str, int]:
+    """Orden de competiciones rotando por día y tramo mañana/noche.
+
+    Con tope menor que 6, alguna competición se queda fuera en cada
+    escaneo; rotar el orden (2 tramos/día, como los escaneos
+    programados) hace que en 3 días todas hayan tenido el primer
+    turno, en vez de que la misma liga pierda siempre por la hora.
+    """
+    comp_ids = list(COMPETITIONS)
+    slot = now.toordinal() * 2 + (1 if now.hour >= 15 else 0)
+    offset = slot % len(comp_ids)
+    rotated = comp_ids[offset:] + comp_ids[:offset]
+    return {comp_id: rank for rank, comp_id in enumerate(rotated)}
+
+
+def _balanced_fixtures(fixtures: list[dict], limit: int,
+                       now: datetime) -> list[dict]:
+    """Reparte el tope del escaneo entre las 6 competiciones.
+
+    Regla (fase 2, mismo max_fixtures y mismo presupuesto):
+    1. Inminente manda: los partidos que empiezan en
+       <=SCAN_IMMINENT_HOURS se eligen primero, por hora, aunque
+       sean varios de la misma competición. Un partido a punto de
+       empezar no queda tapado por la rotación.
+    2. El resto va por rondas de un partido por competición (el
+       más cercano de cada una). Dentro de cada ronda mandan antes
+       las competiciones cuyo próximo partido es de «última
+       oportunidad» (<=SCAN_LAST_CHANCE_HOURS, no habrá otro
+       escaneo antes de que empiece) y después las de <=24 h;
+       dentro del mismo tramo decide el orden rotativo del tramo.
+    3. Una competición ya servida por un inminente no repite en la
+       primera ronda hasta que las demás hayan tenido turno.
+    """
+    if limit <= 0 or not fixtures:
+        return []
+    ordered = sorted(fixtures, key=lambda f: f["_start"])
+    imminent = [f for f in ordered
+                if (f["_start"] - now).total_seconds()
+                <= SCAN_IMMINENT_HOURS * 3600]
+    selected = imminent[:limit]
+    if len(selected) >= limit:
+        return selected
+    selected_ids = {id(f) for f in selected}
+    queues: dict[str, list[dict]] = {}
+    for fixture in ordered:
+        if id(fixture) not in selected_ids:
+            queues.setdefault(
+                fixture["_competition_id"], []).append(fixture)
+    rotation = _competition_rotation(now)
+
+    def urgency_bucket(fixture) -> int:
+        hours = (fixture["_start"] - now).total_seconds() / 3600
+        if hours <= SCAN_LAST_CHANCE_HOURS:
+            return 0
+        if hours <= 24:
+            return 1
+        return 2
+
+    served = {f["_competition_id"] for f in selected}
+    while len(selected) < limit and any(queues.values()):
+        eligible = [comp_id for comp_id, queue in queues.items()
+                    if queue and comp_id not in served]
+        if not eligible:
+            served = set()
+            continue
+        eligible.sort(key=lambda comp_id: (
+            urgency_bucket(queues[comp_id][0]),
+            rotation.get(comp_id, len(rotation)),
+            queues[comp_id][0]["_start"]))
+        for comp_id in eligible:
+            if len(selected) >= limit:
+                break
+            selected.append(queues[comp_id].pop(0))
+            served.add(comp_id)
+    return selected
 
 
 def _round_robin_fixtures(fixtures: list[dict]) -> list[dict]:
@@ -1625,39 +1831,152 @@ def _cap_alerts_per_family(alerts: list[Alert]) -> list[Alert]:
                   key=lambda a: (a.quality or 0.0, a.ev), reverse=True)
 
 
-def _active_props(catalog, candidate_markets) -> list[dict]:
-    """Props activas de la casa candidata, agrupadas por jugador/línea."""
-    props: dict[tuple, dict] = {}
+def _empty_prop_coverage() -> dict:
+    """Cobertura a cero de los cinco mercados acordados."""
+    return {
+        stat: {
+            "stat": stat,
+            "label": PROP_COVERAGE_LABELS[stat],
+            "in_scope": True,
+            "seen_lines": 0,
+            "active_lines": 0,
+            "inactive_or_incomplete_lines": 0,
+            "evaluated_lines": 0,
+            "evaluated_sides": 0,
+        }
+        for stat in PROP_COVERAGE_ORDER
+    }
+
+
+def _merge_prop_coverage(target: dict, source: dict) -> dict:
+    """Suma coberturas por tipo (escaneo/estudio agregados)."""
+    for key, entry in (source or {}).items():
+        merged = target.setdefault(key, {
+            "stat": entry.get("stat", key),
+            "label": entry.get("label", key),
+            "in_scope": bool(entry.get("in_scope")),
+            "seen_lines": 0, "active_lines": 0,
+            "inactive_or_incomplete_lines": 0,
+            "evaluated_lines": 0, "evaluated_sides": 0,
+        })
+        for field_name in ("seen_lines", "active_lines",
+                           "inactive_or_incomplete_lines",
+                           "evaluated_lines", "evaluated_sides"):
+            merged[field_name] += int(entry.get(field_name) or 0)
+    return target
+
+
+def format_prop_coverage(coverage: dict) -> str:
+    """«puntos 0 activas/0 vistas, 0 evaluadas (sin línea activa…)»."""
+    if not coverage:
+        return "sin observación de props en esta pasada"
+    keys = [k for k in PROP_COVERAGE_ORDER if k in coverage]
+    keys += sorted(k for k in coverage if k not in PROP_COVERAGE_ORDER)
+    parts = []
+    for key in keys:
+        entry = coverage[key]
+        text = (f"{entry.get('label', key)} "
+                f"{entry.get('active_lines', 0)} activas/"
+                f"{entry.get('seen_lines', 0)} vistas, "
+                f"{entry.get('evaluated_lines', 0)} evaluadas")
+        if entry.get("in_scope") and not entry.get("active_lines"):
+            text += " (sin línea activa en el feed)"
+        elif not entry.get("in_scope"):
+            text += " (fuera del alcance: solo cobertura)"
+        parts.append(text)
+    return "; ".join(parts)
+
+
+def _prop_feed(catalog, candidate_markets) -> tuple[list[dict], dict]:
+    """Props evaluables + cobertura por tipo del libro candidato.
+
+    Cuenta líneas jugador+línea vistas (activas, inactivas o
+    incompletas) de todos los tipos de prop que traiga el feed.
+    Solo los cinco mercados acordados con línea completa activa
+    (más y menos) pasan a evaluación; el resto es cobertura.
+    """
+    coverage = _empty_prop_coverage()
+    entries: dict[tuple, dict] = {}
     for market_id, market_data in candidate_markets.items():
         info = catalog["markets"].get(str(market_id))
         if not info or not info["playerProp"]:
             continue
-        if market_data.get("marketActive") is False:
+        if not isinstance(market_data, dict):
             continue
-        stat = PROP_TYPE_TO_STAT[info["marketType"]]
+        market_type = info.get("marketType") or "desconocido"
+        stat = PROP_TYPE_TO_STAT.get(market_type)
+        key = stat or market_type
+        if key not in coverage:
+            coverage[key] = {
+                "stat": key,
+                "label": PROP_COVERAGE_LABELS.get(
+                    market_type, market_type),
+                "in_scope": False,
+                "seen_lines": 0, "active_lines": 0,
+                "inactive_or_incomplete_lines": 0,
+                "evaluated_lines": 0, "evaluated_sides": 0,
+            }
         outcome_names = {str(o["outcomeId"]): o["outcomeName"]
                          for o in info.get("outcomes") or []}
-        for outcome_id, outcome_data in (market_data.get("outcomes") or {}).items():
+        market_active = market_data.get("marketActive") is not False
+        for outcome_id, outcome_data in \
+                (market_data.get("outcomes") or {}).items():
             side_name = outcome_names.get(str(outcome_id))
-            side = {"Over": "over", "Under": "under"}.get(side_name)
+            side = {"Over": "over", "Under": "under"}.get(
+                side_name, side_name)
             if side is None:
                 continue
-            for player_id, player in (outcome_data.get("players") or {}).items():
-                if not isinstance(player, dict) or player.get("active") is False:
+            for player_id, player in \
+                    (outcome_data.get("players") or {}).items():
+                if not isinstance(player, dict):
+                    continue
+                name = player.get("playerName")
+                if not name:
                     continue
                 price = player.get("price")
-                name = player.get("playerName")
-                if not name or not isinstance(price, (int, float)) or price <= 1.0:
-                    continue
-                key = (stat, float(info["handicap"]), str(player_id))
-                entry = props.setdefault(key, {
-                    "stat": stat, "line": float(info["handicap"]),
+                active = (market_active
+                          and player.get("active") is not False
+                          and isinstance(price, (int, float))
+                          and price > 1.0)
+                entry_key = (key, float(info.get("handicap") or 0),
+                             str(player_id))
+                entry = entries.setdefault(entry_key, {
+                    "key": key, "stat": stat,
+                    "line": float(info.get("handicap") or 0),
                     "player": _display_name(name), "odds": {},
+                    "active_sides": set(), "seen_sides": set(),
                 })
-                entry["odds"][side] = float(price)
-    # Solo líneas completas (más y menos) del mismo jugador.
-    return [p for p in props.values() if set(p["odds"]) == {"over", "under"}]
+                entry["seen_sides"].add(side)
+                if active:
+                    entry["active_sides"].add(side)
+                    if stat and side in ("over", "under"):
+                        entry["odds"][side] = float(price)
+    props: list[dict] = []
+    for entry in entries.values():
+        bucket = coverage[entry["key"]]
+        bucket["seen_lines"] += 1
+        if {"over", "under"} <= entry["seen_sides"]:
+            complete_active = {"over", "under"} <= entry["active_sides"]
+        else:
+            # Mercados sí/no u otros formatos: activa si algún lado
+            # del jugador está activo en el feed.
+            complete_active = bool(entry["active_sides"])
+        if complete_active:
+            bucket["active_lines"] += 1
+        else:
+            bucket["inactive_or_incomplete_lines"] += 1
+        if entry["stat"] and set(entry["odds"]) == {"over", "under"}:
+            props.append({
+                "stat": entry["stat"], "line": entry["line"],
+                "player": entry["player"], "odds": entry["odds"],
+            })
+    return props, coverage
 
+
+def _active_props(catalog, candidate_markets) -> list[dict]:
+    """Props activas evaluables de la casa candidata."""
+    props, _coverage = _prop_feed(catalog, candidate_markets)
+    return props
 
 def _display_name(name: str) -> str:
     if "," in name:

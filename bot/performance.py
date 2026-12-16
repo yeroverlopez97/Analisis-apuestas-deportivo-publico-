@@ -15,8 +15,12 @@ esconde el sesgo de selección. Este módulo:
    NO es cuota de cierre y closing_odds/clv quedan NULL. Nunca se
    inventa una cuota ni se gasta OddsPapi para buscarla.
 3. Exporta data/panel-rendimiento.json para el panel: cobertura y
-   agregados de alertas y evaluaciones por deporte, mercado,
-   confianza y estado, con aviso de muestra pequeña (n<50).
+   agregados de alertas y evaluaciones por deporte, competición
+   (con las cinco ligas de fútbol siempre presentes, también a
+   cero), mercado, confianza y estado, con aviso de muestra
+   pequeña (n<50), más la cobertura de props por tipo: evaluado
+   histórico y última observación real del feed, para poder decir
+   «sin línea Winamax en el feed» sin inventarla.
 
 Deduplicación de evaluaciones para agregados: una fila por
 fixture+mercado+selección, la PRIMERA registrada (la foto con la
@@ -41,7 +45,8 @@ from zoneinfo import ZoneInfo
 from .core import closing_line_value
 from .nba_close import close_nba_game_evaluations, close_nba_player_alerts
 from .panel_sync import collect_panel_alerts
-from .storage import close_football_evaluations
+from .player_props import STAT_LABELS_ES
+from .storage import close_football_evaluations, latest_prop_coverage
 
 CANARY = ZoneInfo("Atlantic/Canary")
 # Criterio de cuota de cierre: foto posterior a la fila evaluada y
@@ -50,6 +55,19 @@ CANARY = ZoneInfo("Atlantic/Canary")
 CLOSING_MAX_MINUTES_TO_START = 60.0
 SMALL_SAMPLE_N = 50
 RESULTS = ("won", "lost", "void")
+FOOTBALL_LEAGUES = ("LaLiga", "Premier League", "Bundesliga",
+                    "Serie A", "Ligue 1")
+PROP_MARKET_ORDER = (
+    "player_points", "player_rebounds", "player_assists",
+    "player_threes", "player_points_rebounds_assists",
+)
+PROP_MARKET_SHORT_LABELS = {
+    "player_points": "puntos",
+    "player_rebounds": "rebotes",
+    "player_assists": "asistencias",
+    "player_threes": "triples",
+    "player_points_rebounds_assists": "puntos+rebotes+asistencias",
+}
 
 
 def _parse_time(text) -> datetime | None:
@@ -315,6 +333,11 @@ def _alert_rows(conn: sqlite3.Connection) -> list[dict]:
         rows.append({
             "sport": ("basketball" if alert.get("competition") == "NBA"
                       else "football"),
+            "competition": alert.get("competition"),
+            "competition_id": alert.get("competition_id"),
+            "fixture_id": alert.get("event"),
+            "player": alert.get("player"),
+            "line": alert.get("line"),
             "market": alert.get("market"),
             "confidence": alert.get("confidence"),
             "status": alert.get("status") or "alerta",
@@ -342,6 +365,11 @@ def _evaluation_rows(conn: sqlite3.Connection) -> tuple[list[dict], int]:
             "sport": row.get("sport") or (
                 "basketball" if row.get("competition") == "NBA"
                 else "football"),
+            "competition": row.get("competition"),
+            "competition_id": row.get("competition_id"),
+            "fixture_id": row.get("fixture_id"),
+            "player": row.get("player"),
+            "line": row.get("line"),
             "market": row.get("market"),
             "confidence": row.get("confidence"),
             "status": row.get("status"),
@@ -355,13 +383,95 @@ def _evaluation_rows(conn: sqlite3.Connection) -> tuple[list[dict], int]:
     return rows, len(raw)
 
 
+def _football_by_competition(rows: list[dict]) -> dict:
+    """Las cinco ligas siempre, también a cero si no hay datos."""
+    return {
+        league: _aggregate(
+            [r for r in rows if r.get("competition") == league])
+        for league in FOOTBALL_LEAGUES
+    }
+
+
 def _block(rows: list[dict]) -> dict:
     return {
         "overall": _aggregate(rows),
         "by_sport": _segments(rows, "sport"),
+        "by_competition": _segments(rows, "competition"),
+        "football_by_competition": _football_by_competition(rows),
         "by_market": _segments(rows, "market"),
         "by_confidence": _segments(rows, "confidence"),
         "by_status": _segments(rows, "status"),
+    }
+
+
+def _evaluated_lines(rows: list[dict]) -> int:
+    return len({(r.get("fixture_id"), r.get("player"), r.get("line"))
+                for r in rows})
+
+
+def _market_coverage(conn, alerts: list[dict],
+                     evaluations: list[dict]) -> dict:
+    """Cobertura de props: histórico evaluado + última foto del feed.
+
+    El histórico sale de evaluaciones deduplicadas; la foto del
+    feed es la última observación real guardada en escaneo/estudio.
+    Sin foto, el estado es «sin observación registrada», nunca
+    «sin líneas»: no mirado no es lo mismo que no traído.
+    """
+    latest = latest_prop_coverage(conn)
+    feed_coverage = (latest or {}).get("coverage") or {}
+    prop_markets: dict[str, dict] = {}
+    keys = list(PROP_MARKET_ORDER)
+    keys += sorted(k for k in feed_coverage if k not in keys)
+    for key in keys:
+        label = STAT_LABELS_ES.get(key) or (
+            feed_coverage.get(key) or {}).get("label") or key
+        short_label = PROP_MARKET_SHORT_LABELS.get(key) or (
+            feed_coverage.get(key) or {}).get("label") or key
+        eval_rows = [r for r in evaluations
+                     if r.get("market") == label]
+        alert_rows = [r for r in alerts if r.get("market") == label]
+        feed = feed_coverage.get(key)
+        if latest is None:
+            feed_status = ("sin observación del feed registrada "
+                           "todavía")
+        elif feed is None or not feed.get("seen_lines"):
+            feed_status = ("sin línea Winamax en el feed en la "
+                           "última observación")
+        elif not feed.get("active_lines"):
+            feed_status = ("sin línea activa en el feed en la "
+                           "última observación (solo inactivas o "
+                           "incompletas)")
+        else:
+            feed_status = ("con línea activa en la última "
+                           "observación")
+        prop_markets[key] = {
+            "stat": key,
+            "label": short_label,
+            "market_label": label,
+            "in_scope": key in PROP_MARKET_ORDER,
+            "evaluated_lines": _evaluated_lines(eval_rows),
+            "evaluated_sides": len(eval_rows),
+            "closed_sides": sum(
+                r.get("result") in RESULTS for r in eval_rows),
+            "alerts": len(alert_rows),
+            "alerts_closed": sum(
+                r.get("result") in RESULTS for r in alert_rows),
+            "feed": feed,
+            "feed_status": feed_status,
+        }
+    return {
+        "latest_feed_observation": (
+            {k: latest[k] for k in (
+                "observed_at", "source",
+                "basketball_fixtures_observed")}
+            if latest else None),
+        "prop_markets": prop_markets,
+        "note": (
+            "evaluated_* es histórico deduplicado; feed es la "
+            "última observación real de escaneo/estudio. Un mercado "
+            "acordado con feed a cero se muestra como «sin línea "
+            "Winamax en el feed», no desaparece."),
     }
 
 
@@ -407,6 +517,14 @@ def build_performance(conn: sqlite3.Connection, *,
                 f"<= {CLOSING_MAX_MINUTES_TO_START:.0f} min antes "
                 "del inicio; si no, CLV nulo, nunca inventado"),
             "small_sample_n": SMALL_SAMPLE_N,
+            "by_competition": (
+                "desglose por competición; "
+                "football_by_competition incluye siempre las cinco "
+                "ligas, también a cero"),
+            "market_coverage": (
+                "props por tipo: histórico evaluado deduplicado y "
+                "última observación del feed guardada en "
+                "escaneo/estudio"),
         },
         "coverage": {
             "evaluations_raw_total": raw_total,
@@ -429,6 +547,10 @@ def build_performance(conn: sqlite3.Connection, *,
         },
         "alerts": _block(alerts),
         "evaluations": _block(evaluations),
+        "football_by_competition":
+            _football_by_competition(evaluations),
+        "market_coverage": _market_coverage(
+            conn, alerts, evaluations),
     }
 
 

@@ -100,6 +100,13 @@ CREATE INDEX IF NOT EXISTS idx_evaluations_fixture
     ON evaluations (fixture_id, market_family);
 CREATE INDEX IF NOT EXISTS idx_evaluations_created
     ON evaluations (created_at);
+CREATE TABLE IF NOT EXISTS prop_coverage_snapshots (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    observed_at TEXT NOT NULL,
+    source TEXT NOT NULL,
+    basketball_fixtures_observed INTEGER NOT NULL DEFAULT 0,
+    coverage_json TEXT NOT NULL
+);
 """
 
 # Columnas añadidas tras la primera versión: migración suave sobre
@@ -218,6 +225,57 @@ def list_alerts(conn: sqlite3.Connection, limit: int = 50) -> list[sqlite3.Row]:
     return conn.execute(
         "SELECT * FROM alerts ORDER BY id DESC LIMIT ?", (limit,)
     ).fetchall()
+
+
+# -- cobertura de props observada en el feed -------------------------------
+
+def record_prop_coverage(conn: sqlite3.Connection, coverage: dict, *,
+                         source: str,
+                         basketball_fixtures_observed: int,
+                         observed_at: str | None = None) -> int | None:
+    """Guarda la foto de cobertura de props de un escaneo/estudio.
+
+    Sin partidos NBA observados no se guarda nada: «no mirado» no
+    es «sin líneas en el feed». La foto permite que el panel diga
+    qué mercados traía Winamax en la última observación real.
+    """
+    if not coverage or basketball_fixtures_observed <= 0:
+        return None
+    stamp = observed_at or datetime.now(timezone.utc).isoformat(
+        timespec="seconds")
+    cur = conn.execute(
+        "INSERT INTO prop_coverage_snapshots "
+        "(observed_at, source, basketball_fixtures_observed, "
+        "coverage_json) VALUES (?, ?, ?, ?)",
+        (stamp, source, int(basketball_fixtures_observed),
+         json.dumps(coverage, ensure_ascii=False)))
+    conn.commit()
+    return int(cur.lastrowid)
+
+
+def latest_prop_coverage(conn: sqlite3.Connection) -> dict | None:
+    """Última foto de cobertura de props, o None si nunca se miró."""
+    try:
+        row = conn.execute(
+            "SELECT observed_at, source, "
+            "basketball_fixtures_observed, coverage_json "
+            "FROM prop_coverage_snapshots ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+    except sqlite3.OperationalError:
+        return None  # base antigua sin la tabla (connect la crea)
+    if row is None:
+        return None
+    try:
+        coverage = json.loads(row["coverage_json"])
+    except (TypeError, json.JSONDecodeError):
+        return None
+    return {
+        "observed_at": row["observed_at"],
+        "source": row["source"],
+        "basketball_fixtures_observed":
+            row["basketball_fixtures_observed"],
+        "coverage": coverage,
+    }
 
 
 # -- registro completo de selecciones evaluadas ----------------------------

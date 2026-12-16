@@ -29,13 +29,16 @@ from bot.performance import close_all_evaluations, \
 from bot.nba_official import NbaOfficialClient, NbaOfficialError
 from bot.hit_rate import STAT_ALIASES, hit_rate as compute_hit_rate
 from bot.oddspapi import OddsPapiBudget, OddsPapiClient, OddsPapiError
-from bot.oddspapi_scan import COMPETITIONS, EspnPropContext, OddsPapiScanner
+from bot.oddspapi_scan import (COMPETITIONS, EspnPropContext,
+                              OddsPapiScanner,
+                              format_prop_coverage)
 from bot.panel_sync import export_panel_alerts
 from bot.precision import PrecisionConfig
 from bot.providers import TheOddsApiProvider, bookmaker_aliases, get_provider
 from bot.storage import (
     close_football_evaluations, connect, evaluation_calibration,
-    insert_alert, list_alerts, record_evaluations, update_closing,
+    insert_alert, list_alerts, record_evaluations,
+    record_prop_coverage, update_closing,
 )
 from bot.telegram import TelegramNotifier
 
@@ -485,6 +488,10 @@ def main(argv: list[str] | None = None) -> int:
         # estudio sigue siendo solo análisis). Dedupe por ventana.
         recorded = record_evaluations(conn, result.evaluations,
                                       source="study")
+        record_prop_coverage(
+            conn, result.prop_coverage, source="study",
+            basketball_fixtures_observed=(
+                result.basketball_fixtures_observed))
         print(markdown)
         print(f"Informe guardado en: {path}")
         print(f"Selecciones evaluadas registradas: {recorded} nuevas "
@@ -515,10 +522,15 @@ def main(argv: list[str] | None = None) -> int:
               f"(presupuesto {result.budget_before}->{result.budget_after}"
               f"/{result.budget_limit} este mes, "
               f"quedan {result.budget_limit - result.budget_after}).")
-        if result.winamax_props_seen or result.props_evaluated:
-            print(f"Props activas de {scan_cfg.get('candidate_label', 'Winamax ES')}: "
-                  f"{result.winamax_props_seen} lineas, "
-                  f"{result.props_evaluated} evaluadas con proyeccion.")
+        if result.basketball_fixtures_scanned:
+            print(f"Cobertura de props de "
+                  f"{scan_cfg.get('candidate_label', 'Winamax ES')} "
+                  f"en {result.basketball_fixtures_scanned} partido(s) "
+                  f"NBA: {format_prop_coverage(result.prop_coverage)}.")
+        else:
+            print("Cobertura de props no observada: ningun partido "
+                  "NBA con libro de Winamax ES en el reparto de "
+                  "esta pasada.")
         for note in result.notes:
             print(f"  Nota: {note}")
         if result.combinadas:
@@ -529,6 +541,10 @@ def main(argv: list[str] | None = None) -> int:
                   f"solo alerta con patas solidas y EV sobre el umbral.")
         recorded = record_evaluations(conn, result.evaluations,
                                       source="scan")
+        record_prop_coverage(
+            conn, result.prop_coverage, source="scan",
+            basketball_fixtures_observed=(
+                result.basketball_fixtures_scanned))
         print(f"Selecciones evaluadas registradas: {recorded} nuevas "
               f"de {len(result.evaluations)} evaluadas "
               "(duplicadas en la misma ventana se omiten).")

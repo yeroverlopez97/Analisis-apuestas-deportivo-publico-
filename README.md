@@ -310,7 +310,8 @@ automático** que reparte el presupuesto restante entre los escaneos
 que quedan del mes y degrada los partidos por escaneo cuando hace
 falta (con `--scan-max-requests` manual se salta el tope). Después:
 fixtures no empezados con cuotas en la ventana (48 h por defecto,
-los más cercanos primero) y `/odds` por partido comparando
+elegidos con el reparto equilibrado de la fase 2, ver abajo) y
+`/odds` por partido comparando
 **winamax.es contra Pinnacle + Polymarket** como
 referencias sharp combinadas (mejora 3 del departamento,
 2026-12-13: de-vig **Shin** de cada referencia y media ponderada
@@ -679,3 +680,71 @@ la primera registrada— y agregados de alertas y evaluaciones por
 deporte, mercado, confianza y estado con acierto, ROI plano hipotético
 (sin bankroll), cuota/EV medios, probabilidad justa media frente a
 acierto real, CLV medio con su n y aviso de muestra pequeña (n<50).
+
+## Fase 2: más mercados y equilibrio entre competiciones (2026-12-16)
+
+Aprobada por el usuario («Seguimos» tras la fase 1). Mismo filtro duro,
+mismos umbrales/stakes/reglas de precisión y mismo presupuesto
+OddsPapi: la fase se hizo con payloads simulados y datos guardados,
+sin gastar peticiones.
+
+**Reparto del escaneo.** `scan()` ya no toma los `max_fixtures`
+partidos más cercanos sin más (eso tapaba ligas según la hora):
+aplica el mismo reparto justo que el estudio, dentro del mismo tope
+y presupuesto. Regla, en orden:
+
+1. **Lo inminente manda**: partidos que empiezan en ≤6 h se miran
+   primero, por hora, aunque sean varios de la misma competición
+   (son los que pueden generar alerta útil antes de que empiecen).
+2. El resto se elige **por rondas de un partido por competición**
+   (NBA + cinco ligas), el más cercano de cada una; una competición
+   ya servida por un inminente no repite hasta que las demás hayan
+   tenido turno.
+3. Dentro de cada ronda, prioridad a la competición cuyo próximo
+   partido está en **≤14 h** («última oportunidad»: si no se mira
+   ahora, el siguiente escaneo llega tarde), después **≤24 h** y
+   después el resto.
+4. Dentro del mismo tramo decide un **orden rotativo por día y tramo**
+   (mañana/noche), así que con tope menor que 6 ninguna liga queda
+   siempre fuera: en tres días todas han tenido el primer turno.
+
+La salida del escaneo dice el reparto («NBA 1, LaLiga 1… de N
+mirados, M en ventana»).
+
+**Cobertura de props visible.** Escaneo y estudio cuentan y
+reportan, por tipo de estadística, líneas **vistas / activas /
+inactivas o incompletas / evaluadas** de Winamax ES: puntos,
+rebotes, asistencias, triples y puntos+rebotes+asistencias siempre
+presentes aunque estén a cero, y cualquier otro tipo que traiga el
+feed (p. ej. tapones) se cuenta como «solo cobertura» sin evaluarse
+ni alertar, porque no está en el alcance acordado. Un mercado
+acordado a cero se dice tal cual —«sin línea activa en el feed»— en
+vez de desaparecer en silencio; no significa que el mercado no
+exista en Winamax, solo que en esa observación no vino línea activa
+completa (más y menos). Si el feed trae puntos/asistencias/PRA
+activos se evalúan, pueden alertar con la misma doble confirmación
+y se cierran automáticamente igual que rebotes/triples (probado con
+payloads simulados de los cinco mercados). Las props se estudian
+aunque falten referencias sharp de partido. El catálogo cacheado
+ahora guarda todos los tipos de prop (versión 2) para poder contar
+los de fuera de alcance; una caché antigua se refresca en el
+siguiente escaneo dentro del pacing habitual. Cada escaneo/estudio
+que mira partidos NBA con libro de Winamax guarda la foto de
+cobertura en SQLite (`prop_coverage_snapshots`); sin partidos NBA
+mirados no se guarda nada, porque «no mirado» no es «sin líneas».
+
+**Rendimiento por liga y por mercado.** `panel-rendimiento.json`
+añade `by_competition` y `football_by_competition` (las cinco ligas
+siempre, también a cero: a 2026-12-16 Bundesliga y Ligue 1 siguen
+sin evaluaciones deduplicadas; Serie A 32, LaLiga 13, Premier 11) y
+`market_coverage`: por tipo de prop, líneas/lados evaluados
+históricos deduplicados, alertas, última observación real del feed
+con su estado («con línea activa», «sin línea activa en el feed»,
+«sin línea Winamax en el feed» o «sin observación registrada
+todavía»). Histórico a esa fecha: rebotes 104 líneas evaluadas y
+triples 89; puntos, asistencias y PRA a cero porque el feed
+gratuito no ha traído líneas activas de esos mercados en los
+partidos mirados. **Límite honesto**: si Winamax no trae esas
+líneas activas seguirán a cero en cobertura y evaluación; no se
+inventan líneas ni cuotas, y nunca se usan props de otra casa como
+si fueran de Winamax.
