@@ -1,0 +1,1666 @@
+"""Escaneo real de cuotas OddsPapi contra el detector de valor.
+
+Verificado en vivo el 2026-12-13 con la clave gratuita (credencial
+segura custom.odds-papi): /bookmakers trae winamax.es entre 326 casas;
+un /odds prepartido trae winamax.es y pinnacle en la misma respuesta;
+los partidos ya empezados devuelven HTTP 403 en el plan gratuito
+(directo NO incluido: se salta el partido, no se reintenta en bucle).
+
+Flujo de un escaneo (solo alertas, nunca apuesta):
+1. Descubrimiento con caché local (data/cache/oddspapi/catalog.json):
+   tournamentId de las 6 competiciones y mapeo de mercados necesarios.
+   El catálogo /markets es enorme (~74k): se cachea solo lo que usa el
+   bot y no se pide en cada escaneo (TTL configurable, 30 días).
+2. Fixtures próximos en la ventana (48 h por defecto), solo no
+   empezados y con hasOdds, priorizando los más cercanos. Se piden
+   por deporte (sportId 10 fútbol / 11 baloncesto, verificado en
+   vivo el 2026-12-13 que /fixtures acepta sportId y devuelve
+   tournamentId en cada fixture): 2 peticiones para las 6
+   competiciones filtrando localmente, en vez de 6. La lista se
+   cachea (TTL 6 h por defecto) para que el segundo escaneo del día
+   reutilice fixtures y gaste solo en /odds.
+3. /odds por partido (límite configurable de partidos y de peticiones
+   por escaneo, sobre la guarda mensual de 250, con tope automático
+   según presupuesto restante y días del mes para sostener 2
+   escaneos/día): se compara
+   winamax.es contra las referencias sharp Pinnacle y Polymarket
+   (slug verificado en vivo; Polymarket SOLO como referencia
+   informativa, nunca como casa donde apostar: en España no tiene
+   licencia DGOJ). Probabilidad justa combinada = media ponderada
+   de las probabilidades de-vig Shin de cada referencia (Pinnacle
+   70 % / Polymarket 30 % por defecto, configurable; mejora 3 del
+   departamento 2026-12-13), renormalizada; si falta una se sigue
+   con la otra y la alerta dice qué referencias y pesos se usaron.
+   El desacuerdo entre referencias sigue vetando en precision.py.
+   EV con umbral +3 %.
+4. Mercados de jugador NBA: solo props ACTIVAS de winamax.es (nunca
+   de otra casa como si fueran suyas), evaluadas con el modelo de
+   proyección (medias de temporada ESPN) y el hit-rate de últimos
+   5/10/20 partidos como contexto. Si Winamax no trae props activas,
+   queda constancia en la salida; no se inventan líneas.
+
+Mercados de partido comparados (misma línea en ambas casas, solo
+líneas .5 en hándicap/totales para que sean binarios sin empate, y
+solo líneas principales en hándicap/totales NBA y hándicap de fútbol
+para no inundar de alertas correlacionadas):
+- Fútbol: 1X2, más/menos 1,5/2,5/3,5 goles, ambos marcan,
+  hándicap asiático. Los totales extra salen del mismo payload
+  /odds (cero peticiones más) y solo alerta una selección por
+  familia de mercado y partido (la de mayor calidad), para no
+  duplicar señales correlacionadas de goles.
+- NBA: ganador (con prórroga), hándicap de puntos, total de puntos.
+"""
+from __future__ import annotations
+
+import calendar
+import itertools
+import json
+import statistics
+import unicodedata
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+from .core import (Alert, combine_references, devig, evaluate_market,
+                   expected_value)
+from .hit_rate import hit_rate as compute_hit_rate
+from .oddspapi import OddsPapiBudgetExceeded, OddsPapiClient, OddsPapiError
+from .precision import (
+    Assessment, PrecisionConfig, classify_combinada, classify_game_pick,
+    classify_prop_pick, quality_sort_key,
+)
+from .player_props import (
+    STAT_LABELS_ES,
+    STAT_UNIT_ES,
+    line_probabilities,
+    project_player_stat,
+    prop_expected_value,
+    shrink_probability,
+)
+
+# Competiciones del proyecto en OddsPapi (verificadas el 2026-12-13:
+# fútbol sportId 10, baloncesto sportId 11, NBA tournamentId 132).
+COMPETITIONS = {
+    "laliga": {"name": "LaLiga", "sport": "football", "sport_id": 10,
+               "tournament_id": 8, "slug": "laliga", "category": "spain"},
+    "premier_league": {"name": "Premier League", "sport": "football",
+                       "sport_id": 10, "tournament_id": 17,
+                       "slug": "premier-league", "category": "england"},
+    "bundesliga": {"name": "Bundesliga", "sport": "football", "sport_id": 10,
+                   "tournament_id": 35, "slug": "bundesliga",
+                   "category": "germany"},
+    "serie_a": {"name": "Serie A", "sport": "football", "sport_id": 10,
+                "tournament_id": 23, "slug": "serie-a", "category": "italy"},
+    "ligue_1": {"name": "Ligue 1", "sport": "football", "sport_id": 10,
+                "tournament_id": 34, "slug": "ligue-1", "category": "france"},
+    "nba": {"name": "NBA", "sport": "basketball", "sport_id": 11,
+            "tournament_id": 132, "slug": "nba", "category": "usa"},
+}
+
+# Tipo de mercado OddsPapi de jugador -> estadística del proyecto.
+PROP_TYPE_TO_STAT = {
+    "playertotals-points": "player_points",
+    "playertotals-rebounds": "player_rebounds",
+    "playertotals-assists": "player_assists",
+    "playertotals-3pointers": "player_threes",
+    "playertotals-ptsassreb": "player_points_rebounds_assists",
+}
+
+_STAT_FIELD = {
+    "player_points": "points",
+    "player_rebounds": "rebounds",
+    "player_assists": "assists",
+    "player_threes": "threes",
+}
+
+
+def _relevant_market(market: dict) -> bool:
+    """¿Es un mercado que el bot compara? (para cachear solo el mapeo útil)."""
+    sport, mtype, period = (market.get("sportId"), market.get("marketType"),
+                            market.get("period"))
+    if sport == 10:
+        return period == "fulltime" and mtype in (
+            "1x2", "totals", "bothteamsscore", "spreads")
+    if sport == 11:
+        if market.get("playerProp"):
+            return period == "result" and mtype in PROP_TYPE_TO_STAT
+        return period == "result" and mtype in ("moneyline", "spreads", "totals")
+    return False
+
+
+def normalize_player_name(name: str) -> str:
+    """'Jokic, Nikola' / 'Nikola Jokić' -> 'nikola jokic' para cruzar fuentes."""
+    text = (name or "").strip()
+    if "," in text:
+        last, first = [part.strip() for part in text.split(",", 1)]
+        text = f"{first} {last}"
+    text = unicodedata.normalize("NFKD", text)
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    text = text.lower().replace(".", " ").replace("-", " ").replace("'", "")
+    parts = [p for p in text.split() if p not in ("jr", "sr", "ii", "iii", "iv")]
+    return " ".join(parts)
+
+
+class EspnPropContext:
+    """Medias de temporada + gamelog ESPN para props (sin clave, caché diaria)."""
+
+    def __init__(self, espn_client) -> None:
+        self.espn = espn_client
+        self._stats: dict[str, dict] | None = None
+        self._gamelogs: dict[str, list[dict]] = {}
+
+    def player_stats(self, player_name: str) -> dict | None:
+        if self._stats is None:
+            self._stats = {}
+            for row in self.espn.player_per_game_stats(limit=300):
+                if row.get("player"):
+                    self._stats[normalize_player_name(row["player"])] = row
+        return self._stats.get(normalize_player_name(player_name))
+
+    def hit_rate_data(self, row: dict, stat: str, line: float):
+        """HitRate estructurado (ventanas 5/10/20) o None."""
+        athlete_id = row.get("player_id")
+        if not athlete_id:
+            return None
+        if athlete_id not in self._gamelogs:
+            self._gamelogs[athlete_id] = self.espn.player_gamelog(athlete_id)
+        rate = compute_hit_rate(self._gamelogs[athlete_id], stat, line)
+        return rate if rate.sample else None
+
+    def recent_values(self, row: dict, stat: str,
+                      window: int = 20) -> list[dict]:
+        """Últimos partidos del gamelog con valor y minutos (mejora 2).
+
+        La proyección ya no usa solo la media de temporada: mezcla
+        temporada y forma reciente y estima la dispersión real del
+        jugador en esa estadística.
+        """
+        athlete_id = row.get("player_id")
+        if not athlete_id:
+            return []
+        if athlete_id not in self._gamelogs:
+            self._gamelogs[athlete_id] = self.espn.player_gamelog(athlete_id)
+        games = [g for g in self._gamelogs[athlete_id]
+                 if g.get(stat) is not None]
+        return games[-window:]
+
+    def injury_status(self, player_name: str) -> str | None:
+        """Estado en el parte ESPN (Out/Day-To-Day/...) o None."""
+        if not hasattr(self, "_injuries"):
+            try:
+                self._injuries = {
+                    normalize_player_name(r["player"]): r.get("status")
+                    for r in self.espn.injuries() if r.get("player")}
+            except Exception:
+                self._injuries = {}
+        return self._injuries.get(normalize_player_name(player_name))
+
+    def hit_rate_text(self, row: dict, stat: str, line: float,
+                      side: str) -> str | None:
+        rate = self.hit_rate_data(row, stat, line)
+        return rate.describe_es(side) if rate else None
+
+
+def pacing_cap(remaining: int, today: date, scans_per_day: int = 2,
+               configured_max: int = 6) -> int:
+    """Peticiones por escaneo sostenibles hasta fin de mes.
+
+    250/mes con 2 escaneos/día da ~4 por escaneo en un mes completo
+    (250 / 30 / 2 = 4,16): el objetivo de 6 solo cabe cuando queda
+    presupuesto de sobra para los días restantes. Se reparte lo que
+    queda entre los escaneos que faltan del mes (hoy incluido).
+    """
+    days_left = calendar.monthrange(today.year, today.month)[1] - today.day + 1
+    slots = max(1, days_left * max(1, scans_per_day))
+    return max(0, min(configured_max, remaining // slots))
+
+
+def ev_status(ev: float, threshold: float = 0.03) -> str:
+    """Etiqueta básica por EV (la clasificación fina es precision.py).
+
+    ALERTA ya no es solo EV >= umbral: bot/precision.py exige doble
+    confirmación (referencias de acuerdo en partidos; frecuencia
+    reciente en props). Esta función queda como etiqueta mínima.
+    """
+    if ev >= threshold:
+        return "alerta"
+    if ev >= 0:
+        return "cerca"
+    return "sin valor"
+
+
+def _frequency(rate, side: str, window: int) -> tuple[float | None, int]:
+    """(frecuencia del lado, muestra) de una ventana del HitRate."""
+    if rate is None or window not in rate.windows:
+        return None, 0
+    over, under, push, sample = rate.windows[window]
+    if not sample:
+        return None, 0
+    hits = over if side == "over" else under
+    return hits / sample, sample
+
+
+@dataclass
+class StudySelection:
+    """Una selección de mercado de partido evaluada para el estudio."""
+
+    competition: str
+    event: str
+    market: str
+    outcome: str
+    odds: float
+    fair_probability: float
+    ev: float
+    reference: str
+    threshold: float = 0.03
+    fixture_id: str = ""  # para no combinar selecciones del mismo partido
+    # Registro completo (bot/storage.py): deporte/liga, inicio,
+    # familia de mercado y cuota de cada referencia por separado.
+    sport: str = ""
+    competition_id: str = ""
+    start_time: datetime | None = None
+    market_family: str = ""
+    reference_odds: dict[str, float] = field(default_factory=dict)
+    # Precisión: cuántas referencias sharp confirman y cuánto discrepan.
+    reference_count: int = 2
+    reference_spread: float | None = None
+    minutes_to_start: float | None = None
+    # Probabilidad del modelo de goles (solo fútbol totales/ambos
+    # marcan); segunda confirmación/veto en precision.py.
+    model_probability: float | None = None
+    precision_cfg: PrecisionConfig = field(
+        default_factory=PrecisionConfig, repr=False, compare=False)
+
+    @property
+    def assessment(self) -> Assessment:
+        return classify_game_pick(
+            ev=self.ev, odds=self.odds,
+            fair_probability=self.fair_probability,
+            threshold=self.threshold,
+            reference_count=self.reference_count,
+            reference_spread=self.reference_spread,
+            minutes_to_start=self.minutes_to_start,
+            model_probability=self.model_probability,
+            cfg=self.precision_cfg)
+
+    @property
+    def status(self) -> str:
+        return self.assessment.status
+
+    @property
+    def confidence(self) -> str:
+        return self.assessment.confidence
+
+    @property
+    def reason_es(self) -> str:
+        return self.assessment.reason_es
+
+    @property
+    def quality(self) -> float:
+        return self.assessment.quality
+
+    @property
+    def fixture_key(self) -> str:
+        return self.fixture_id or f"{self.competition}|{self.event}"
+
+    def to_alert(self, candidate_label: str) -> Alert:
+        """Alerta registrable desde la selección ya clasificada.
+
+        El escaneo alerta desde las selecciones evaluadas (con veto
+        del modelo de goles y referencia ponderada ya aplicados),
+        no recalculando por otro camino.
+        """
+        return Alert(
+            competition=self.competition, event=self.event,
+            market=self.market, outcome=self.outcome,
+            bookmaker=candidate_label, candidate_odds=self.odds,
+            fair_probability=self.fair_probability, ev=self.ev,
+            threshold=self.threshold, source="oddspapi", is_demo=False,
+            phase="pre_match", reference=self.reference,
+            confidence=self.confidence, reason=self.reason_es,
+            quality=self.quality, market_family=self.market_family,
+            start_time=(self.start_time.isoformat(timespec="seconds")
+                        if self.start_time else None))
+
+
+@dataclass
+class CombinadaDoble:
+    """Dos selecciones de partidos distintos combinadas (cuota >1,50).
+
+    Pedido por el usuario el 2026-12-13: no le importa combinar dos
+    partidos si la estadística es muy favorable. «Muy favorable» se
+    traduce en probabilidad justa alta en cada pata (≥65 % por
+    defecto, configurable), no en cuota alta: combinar multiplica
+    también el margen de la casa, así que la combinada solo tiene
+    valor si las patas ya están bien pagadas por separado.
+    """
+
+    legs: tuple[StudySelection, StudySelection]
+    combined_odds: float
+    joint_probability: float
+    ev: float
+    threshold: float = 0.03
+    precision_cfg: PrecisionConfig = field(
+        default_factory=PrecisionConfig, repr=False, compare=False)
+
+    @property
+    def assessment(self) -> Assessment:
+        return classify_combinada(
+            ev=self.ev, leg_evs=[leg.ev for leg in self.legs],
+            threshold=self.threshold, cfg=self.precision_cfg)
+
+    @property
+    def status(self) -> str:
+        return self.assessment.status
+
+    @property
+    def confidence(self) -> str:
+        return self.assessment.confidence
+
+    @property
+    def reason_es(self) -> str:
+        return self.assessment.reason_es
+
+    @property
+    def quality(self) -> float:
+        return self.assessment.quality
+
+    def to_alert(self, candidate_label: str) -> Alert:
+        """Alerta registrable como las demás, identificada como combinada."""
+        leg1, leg2 = self.legs
+        references = " + ".join(dict.fromkeys(
+            leg.reference for leg in self.legs if leg.reference))
+        return Alert(
+            competition="Combinada doble",
+            event=f"{leg1.event} + {leg2.event}",
+            market="Combinada doble (2 partidos)",
+            outcome=(f"{leg1.outcome} ({leg1.market}) + "
+                     f"{leg2.outcome} ({leg2.market})"),
+            bookmaker=candidate_label,
+            candidate_odds=self.combined_odds,
+            fair_probability=self.joint_probability,
+            ev=self.ev, threshold=self.threshold,
+            source="oddspapi", is_demo=False, phase="pre_match",
+            reference=references or None,
+            confidence=self.confidence, reason=self.reason_es,
+            quality=self.quality,
+        )
+
+
+def find_combinadas(
+    selections: list[StudySelection], *,
+    min_combined_odds: float = 1.50,
+    min_leg_probability: float = 0.65,
+    top: int = 5,
+    threshold: float = 0.03,
+    precision_cfg: PrecisionConfig | None = None,
+) -> list[CombinadaDoble]:
+    """Mejores combinadas dobles de partidos distintos, por EV.
+
+    Filtros: cada pata con probabilidad justa ≥ min_leg_probability
+    (estadística muy favorable) y cuota combinada Winamax
+    estrictamente mayor que min_combined_odds. Partidos distintos
+    siempre: dos selecciones del mismo partido están correlacionadas
+    y el producto de probabilidades dejaría de ser válido.
+    EV combinado = p1·p2 · cuota1·cuota2 − 1 (independencia entre
+    partidos). Devuelve hasta `top`, ordenadas por EV descendente,
+    aunque la mejor sea negativa: el estudio lo dice tal cual.
+    """
+    if min_combined_odds <= 1.0:
+        raise ValueError("La cuota combinada mínima debe ser > 1,0")
+    if not 0.0 < min_leg_probability < 1.0:
+        raise ValueError("La probabilidad mínima por pata debe estar en (0, 1)")
+    legs = [s for s in selections
+            if s.fair_probability >= min_leg_probability and s.odds > 1.0]
+    combinadas: list[CombinadaDoble] = []
+    for leg1, leg2 in itertools.combinations(legs, 2):
+        if leg1.fixture_key == leg2.fixture_key:
+            continue  # mismo partido: correlación, fuera
+        combined_odds = leg1.odds * leg2.odds
+        if combined_odds <= min_combined_odds:
+            continue
+        joint = leg1.fair_probability * leg2.fair_probability
+        combinadas.append(CombinadaDoble(
+            legs=(leg1, leg2), combined_odds=combined_odds,
+            joint_probability=joint,
+            ev=joint * combined_odds - 1.0, threshold=threshold,
+            precision_cfg=precision_cfg or PrecisionConfig()))
+    combinadas.sort(key=lambda c: (*quality_sort_key(c.assessment),
+                                   c.combined_odds), reverse=True)
+    return combinadas[:max(0, top)]
+
+
+@dataclass
+class StudyProp:
+    """Un lado (más/menos) de una prop activa de Winamax ES."""
+
+    player: str
+    stat: str
+    stat_label: str
+    line: float
+    side: str  # "over" / "under"
+    outcome: str
+    odds: float
+    projection_mean: float
+    probability: float
+    ev: float
+    hit_rate: str | None = None
+    threshold: float = 0.03
+    # Precisión: frecuencia estructurada y minutos para la doble
+    # confirmación (modelo + frecuencia) de bot/precision.py.
+    frequency_20: float | None = None
+    frequency_10: float | None = None
+    sample_20: int = 0
+    minutes: float | None = None
+    injury_status: str | None = None
+    raw_probability: float | None = None  # modelo antes de encoger
+    raw_ev: float | None = None
+    # Registro completo y conversión a alerta sin recalcular.
+    team: str = ""
+    projection_sd: float | None = None
+    fixture_id: str = ""
+    competition: str = "NBA"
+    competition_id: str = "nba"
+    sport: str = "basketball"
+    event: str = ""
+    start_time: datetime | None = None
+    minutes_to_start: float | None = None
+    # Probabilidad del modelo de goles (solo fútbol totales/ambos
+    # marcan); segunda confirmación/veto en precision.py.
+    model_probability: float | None = None
+    precision_cfg: PrecisionConfig = field(
+        default_factory=PrecisionConfig, repr=False, compare=False)
+
+    @property
+    def assessment(self) -> Assessment:
+        return classify_prop_pick(
+            model_ev=self.ev, odds=self.odds,
+            model_probability=self.probability,
+            threshold=self.threshold,
+            frequency_20=self.frequency_20,
+            frequency_10=self.frequency_10,
+            sample_20=self.sample_20, minutes=self.minutes,
+            injury_status=self.injury_status, cfg=self.precision_cfg)
+
+    @property
+    def status(self) -> str:
+        return self.assessment.status
+
+    @property
+    def confidence(self) -> str:
+        return self.assessment.confidence
+
+    @property
+    def reason_es(self) -> str:
+        return self.assessment.reason_es
+
+    @property
+    def quality(self) -> float:
+        return self.assessment.quality
+
+    @property
+    def conservative_ev(self) -> float:
+        value = self.assessment.conservative_ev
+        return self.ev if value is None else value
+
+
+@dataclass
+class StudyFixture:
+    competition: str
+    competition_id: str
+    sport: str
+    event: str
+    team1: str
+    team2: str
+    start: datetime
+    selections: list[StudySelection] = field(default_factory=list)
+    props: list[StudyProp] = field(default_factory=list)
+    props_seen: int = 0
+    notes: list[str] = field(default_factory=list)
+
+    @property
+    def best_ev(self) -> float | None:
+        evs = [s.ev for s in self.selections] + [p.ev for p in self.props]
+        return max(evs) if evs else None
+
+
+@dataclass
+class StudyResult:
+    fixtures: list[StudyFixture] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+    fixtures_seen: int = 0
+    requests_used: int = 0
+    budget_before: int = 0
+    budget_after: int = 0
+    budget_limit: int = 250
+    effective_max_requests: int = 0
+    ev_threshold: float = 0.03
+    combinadas: list[CombinadaDoble] = field(default_factory=list)
+    combinada_min_odds: float = 1.50
+    combinada_min_leg_probability: float = 0.65
+
+    @property
+    def all_selections(self) -> list[StudySelection]:
+        # Ranking por calidad/precisión, no por EV bruto.
+        rows = [s for f in self.fixtures for s in f.selections]
+        return sorted(rows, key=lambda s: quality_sort_key(s.assessment),
+                      reverse=True)
+
+    @property
+    def evaluations(self) -> list:
+        """Todo lo evaluado en el estudio, para el registro completo.
+
+        Registrar no envía alertas: el estudio sigue sin avisar de
+        nada, solo deja constancia auditable de lo que miró.
+        """
+        return [*self.all_selections, *self.all_props]
+
+    @property
+    def all_props(self) -> list[StudyProp]:
+        rows = [p for f in self.fixtures for p in f.props]
+        return sorted(rows, key=lambda p: quality_sort_key(p.assessment),
+                      reverse=True)
+
+
+@dataclass
+class ScanResult:
+    alerts: list[Alert] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+    fixtures_seen: int = 0
+    fixtures_scanned: int = 0
+    requests_used: int = 0
+    budget_before: int = 0
+    budget_after: int = 0
+    budget_limit: int = 250
+    effective_max_requests: int = 0
+    winamax_props_seen: int = 0
+    props_evaluated: int = 0
+    # Selecciones de partido ya calculadas (sin peticiones extra) y
+    # combinadas dobles derivadas; solo la mejor, si supera el
+    # umbral, entra en alerts como una alerta más.
+    selections: list[StudySelection] = field(default_factory=list)
+    combinadas: list[CombinadaDoble] = field(default_factory=list)
+    # Todo lo evaluado en el escaneo (incluye hándicap de fútbol y
+    # props que no alertaron), para el registro completo.
+    evaluations: list = field(default_factory=list)
+
+
+class OddsPapiScanner:
+    def __init__(
+        self,
+        client: OddsPapiClient,
+        *,
+        cache_path: str | Path,
+        catalog_ttl_days: int = 30,
+        candidate_slug: str = "winamax.es",
+        candidate_label: str = "Winamax ES",
+        reference_slugs: tuple[str, ...] = ("pinnacle", "polymarket"),
+        ev_threshold: float = 0.03,
+        prop_context=None,  # EspnPropContext o compatible; None = sin props
+        max_alerts_per_fixture: int = 5,
+        fixtures_cache_path: str | Path | None = None,
+        fixtures_cache_ttl_hours: float = 6,
+        scans_per_day: int = 2,
+        combinadas_enabled: bool = True,
+        combinada_min_odds: float = 1.50,
+        combinada_min_leg_probability: float = 0.65,
+        combinada_top: int = 5,
+        precision_cfg: PrecisionConfig | None = None,
+        reference_weights: dict | None = None,
+        devig_method: str = "shin",
+        football_model=None,  # FootballShadowModel o compatible
+        now: datetime | None = None,
+    ) -> None:
+        self.client = client
+        self.cache_path = Path(cache_path)
+        self.catalog_ttl_days = catalog_ttl_days
+        # Caché de fixtures junto a la de catálogo si no se indica otra.
+        self.fixtures_cache_path = (
+            Path(fixtures_cache_path) if fixtures_cache_path
+            else self.cache_path.parent / "fixtures.json")
+        self.fixtures_cache_ttl_hours = fixtures_cache_ttl_hours
+        self.scans_per_day = scans_per_day
+        self.candidate_slug = candidate_slug
+        self.candidate_label = candidate_label
+        self.reference_slugs = reference_slugs
+        self.ev_threshold = ev_threshold
+        self.prop_context = prop_context
+        self.max_alerts_per_fixture = max_alerts_per_fixture
+        self.combinadas_enabled = combinadas_enabled
+        self.combinada_min_odds = combinada_min_odds
+        self.combinada_min_leg_probability = combinada_min_leg_probability
+        self.combinada_top = combinada_top
+        self.precision_cfg = precision_cfg or PrecisionConfig()
+        self.reference_weights = reference_weights
+        self.devig_method = devig_method
+        self.football_model = football_model
+        self.now = now or datetime.now(timezone.utc)
+        self._catalog: dict | None = None
+        self._requests = 0
+        self._max_requests: int | None = None
+        self._notes: list[str] = []
+
+    def _combined_reference(self, fair_by_ref: dict) -> tuple[dict, str]:
+        """Referencia ponderada (Pinnacle manda) + etiqueta auditable."""
+        combined = combine_references(fair_by_ref, self.reference_weights)
+        from .core import DEFAULT_REFERENCE_WEIGHTS
+        weights = dict(DEFAULT_REFERENCE_WEIGHTS)
+        if self.reference_weights:
+            weights.update(self.reference_weights)
+        total = sum(max(0.0, weights.get(s, 0.0)) for s in fair_by_ref) or 1.0
+        parts = []
+        for slug in fair_by_ref:
+            pct = max(0.0, weights.get(slug, 0.0)) / total
+            label = _REFERENCE_LABELS.get(slug, slug)
+            parts.append(f"{label} {pct:.0%}" if len(fair_by_ref) > 1
+                         else label)
+        reference_label = " + ".join(parts)
+        if "polymarket" in fair_by_ref:
+            reference_label += " (solo referencia)"
+        return combined, reference_label
+
+    def _combinadas(self, selections) -> list[CombinadaDoble]:
+        if not self.combinadas_enabled:
+            return []
+        return find_combinadas(
+            selections, min_combined_odds=self.combinada_min_odds,
+            min_leg_probability=self.combinada_min_leg_probability,
+            top=self.combinada_top, threshold=self.ev_threshold,
+            precision_cfg=self.precision_cfg)
+
+    # -- presupuesto por escaneo -------------------------------------------
+    def _call(self, fn, *args, **kwargs):
+        if (self._max_requests is not None
+                and self._requests + 1 > self._max_requests):
+            raise OddsPapiBudgetExceeded(
+                f"Límite de peticiones del escaneo alcanzado "
+                f"({self._max_requests}); se para sin gastar más.")
+        self._requests += 1
+        return fn(*args, **kwargs)
+
+    # -- descubrimiento con caché -------------------------------------------
+    def catalog(self) -> dict:
+        if self._catalog is not None:
+            return self._catalog
+        cached = self._load_cache()
+        if cached is not None:
+            self._catalog = cached
+            return cached
+        tournaments: dict[str, dict] = {}
+        for sport_id in (10, 11):
+            for item in self._call(self.client.tournaments, sport_id) or []:
+                if not isinstance(item, dict):
+                    continue
+                for comp_id, comp in COMPETITIONS.items():
+                    if (comp["sport_id"] == sport_id
+                            and item.get("tournamentSlug") == comp["slug"]
+                            and item.get("categorySlug") == comp["category"]):
+                        tournaments[comp_id] = {
+                            "sport_id": sport_id,
+                            "tournament_id": item.get("tournamentId"),
+                            "slug": comp["slug"], "category": comp["category"],
+                            "name": item.get("tournamentName"),
+                        }
+        missing = [c for c in COMPETITIONS if c not in tournaments]
+        if missing:
+            raise OddsPapiError(
+                "Descubrimiento OddsPapi: no se encontraron torneos para "
+                + ", ".join(missing))
+        markets = {}
+        for market in self._call(self.client.markets) or []:
+            if isinstance(market, dict) and _relevant_market(market):
+                markets[str(market["marketId"])] = {
+                    "marketName": market.get("marketName"),
+                    "marketType": market.get("marketType"),
+                    "handicap": market.get("handicap"),
+                    "period": market.get("period"),
+                    "playerProp": bool(market.get("playerProp")),
+                    "sportId": market.get("sportId"),
+                    "outcomes": market.get("outcomes") or [],
+                }
+        catalog = {
+            "fetched_at": self.now.isoformat(timespec="seconds"),
+            "tournaments": tournaments,
+            "markets": markets,
+        }
+        try:
+            self.cache_path.parent.mkdir(parents=True, exist_ok=True)
+            self.cache_path.write_text(
+                json.dumps(catalog, ensure_ascii=False), encoding="utf-8")
+        except OSError as exc:
+            self._notes.append(f"No se pudo guardar la caché de catálogo: {exc}")
+        self._catalog = catalog
+        self._notes.append(
+            f"Catálogo OddsPapi descargado y cacheado "
+            f"({len(markets)} mercados útiles de 6 competiciones).")
+        return catalog
+
+    def _load_cache(self) -> dict | None:
+        try:
+            catalog = json.loads(self.cache_path.read_text(encoding="utf-8"))
+            fetched = datetime.fromisoformat(catalog["fetched_at"])
+        except (OSError, ValueError, KeyError, json.JSONDecodeError):
+            return None
+        if fetched.tzinfo is None:
+            fetched = fetched.replace(tzinfo=timezone.utc)
+        if self.now - fetched > timedelta(days=self.catalog_ttl_days):
+            return None
+        if not catalog.get("tournaments") or not catalog.get("markets"):
+            return None
+        return catalog
+
+    # -- escaneo -------------------------------------------------------------
+    def scan(self, *, competition_ids: list[str] | None = None,
+             window_hours: float = 48, max_fixtures: int = 4,
+             max_requests: int = 6, apply_pacing: bool = True) -> ScanResult:
+        result = ScanResult()
+        budget = self.client.budget
+        result.budget_before = budget.used_this_month() if budget else 0
+        result.budget_limit = budget.monthly_limit if budget else 250
+        self._requests = 0
+        self._notes = result.notes
+        effective = max_requests
+        if apply_pacing:
+            remaining = result.budget_limit - result.budget_before
+            effective = pacing_cap(remaining, self.now.date(),
+                                   self.scans_per_day, max_requests)
+            if effective < max_requests:
+                result.notes.append(
+                    f"Tope por presupuesto: {effective} peticiones en este "
+                    f"escaneo (quedan {remaining}/{result.budget_limit} "
+                    f"para el resto del mes a {self.scans_per_day} "
+                    "escaneos/día); se miran menos partidos.")
+        result.effective_max_requests = effective
+        self._max_requests = effective
+        try:
+            if effective <= 0:
+                raise OddsPapiBudgetExceeded(
+                    "Presupuesto mensual agotado para el ritmo de "
+                    f"{self.scans_per_day} escaneos/día; escaneo omitido "
+                    "sin gastar peticiones.")
+            catalog = self.catalog()
+            fixtures = self._fixtures(catalog, competition_ids, window_hours)
+            result.fixtures_seen = len(fixtures)
+            # Lo que quede tras fixtures manda sobre max_fixtures.
+            odds_room = max(0, effective - self._requests)
+            for fixture in fixtures[:min(max_fixtures, odds_room)]:
+                if not self._scan_fixture(catalog, fixture, result):
+                    break  # 429 o límite del escaneo: parar
+        except OddsPapiBudgetExceeded as exc:
+            result.notes.append(str(exc))
+        except OddsPapiError as exc:
+            result.notes.append(f"Escaneo interrumpido: {exc}")
+        # Combinadas dobles desde las selecciones ya calculadas: cero
+        # peticiones extra. Solo la mejor, y solo si supera el mismo
+        # umbral que el resto, entra como alerta (una por escaneo
+        # para no inundar); el contrato de aviso no cambia.
+        result.combinadas = self._combinadas(result.selections)
+        if result.combinadas and result.combinadas[0].status == "alerta":
+            result.alerts.append(
+                result.combinadas[0].to_alert(self.candidate_label))
+        result.requests_used = self._requests
+        result.budget_after = budget.used_this_month() if budget else 0
+        result.alerts.sort(key=lambda a: (a.quality or 0.0, a.ev),
+                           reverse=True)
+        return result
+
+    # -- estudio (todas las selecciones, no solo alertas) -------------------
+    def study(self, *, competition_ids: list[str] | None = None,
+              window_hours: float = 36, max_fixtures: int = 6,
+              max_requests: int = 6) -> StudyResult:
+        """Informe de estudio: EV de cada selección, ordenado.
+
+        Mismo presupuesto y tope automático que scan() (siempre se
+        aplica el pacing; max_requests solo puede bajar el objetivo).
+        No registra alertas ni envía nada: es material de análisis.
+        Los partidos se eligen repartiendo entre competiciones
+        (round-robin por cercanía) para que el estudio mezcle fútbol
+        y NBA en vez de quedarse solo con lo más inmediato.
+        """
+        result = StudyResult(
+            ev_threshold=self.ev_threshold,
+            combinada_min_odds=self.combinada_min_odds,
+            combinada_min_leg_probability=(
+                self.combinada_min_leg_probability))
+        budget = self.client.budget
+        result.budget_before = budget.used_this_month() if budget else 0
+        result.budget_limit = budget.monthly_limit if budget else 250
+        self._requests = 0
+        self._notes = result.notes
+        remaining = result.budget_limit - result.budget_before
+        effective = pacing_cap(remaining, self.now.date(),
+                               self.scans_per_day, max_requests)
+        if effective < max_requests:
+            result.notes.append(
+                f"Tope por presupuesto: {effective} peticiones en este "
+                f"estudio (quedan {remaining}/{result.budget_limit} "
+                f"para el resto del mes a {self.scans_per_day} "
+                "escaneos/día); se miran menos partidos.")
+        result.effective_max_requests = effective
+        self._max_requests = effective
+        try:
+            if effective <= 0:
+                raise OddsPapiBudgetExceeded(
+                    "Presupuesto mensual agotado para el ritmo de "
+                    f"{self.scans_per_day} escaneos/día; estudio omitido "
+                    "sin gastar peticiones.")
+            catalog = self.catalog()
+            fixtures = self._fixtures(catalog, competition_ids, window_hours)
+            result.fixtures_seen = len(fixtures)
+            odds_room = max(0, effective - self._requests)
+            chosen = _round_robin_fixtures(fixtures)[
+                :min(max_fixtures, odds_room)]
+            for fixture in chosen:
+                if not self._study_fixture(catalog, fixture, result):
+                    break  # 429 o límite: parar
+        except OddsPapiBudgetExceeded as exc:
+            result.notes.append(str(exc))
+        except OddsPapiError as exc:
+            result.notes.append(f"Estudio interrumpido: {exc}")
+        result.combinadas = self._combinadas(result.all_selections)
+        result.requests_used = self._requests
+        result.budget_after = budget.used_this_month() if budget else 0
+        return result
+
+    def _study_fixture(self, catalog, fixture, result: StudyResult) -> bool:
+        comp = COMPETITIONS[fixture["_competition_id"]]
+        team1 = fixture.get("participant1Name", "?")
+        team2 = fixture.get("participant2Name", "?")
+        event = f"{team1} vs {team2}"
+        study_fixture = StudyFixture(
+            competition=comp["name"],
+            competition_id=fixture["_competition_id"],
+            sport=comp["sport"], event=event, team1=team1, team2=team2,
+            start=fixture["_start"])
+        try:
+            payload = self._call(self.client.odds, fixture["fixtureId"])
+        except OddsPapiBudgetExceeded as exc:
+            result.notes.append(str(exc))
+            return False
+        except OddsPapiError as exc:
+            if "429" in str(exc):
+                result.notes.append(f"{exc} Estudio detenido.")
+                return False
+            if "403" in str(exc):
+                study_fixture.notes.append(
+                    "HTTP 403 (directo no incluido en el plan gratuito o "
+                    "partido empezado); se salta sin reintentar.")
+            else:
+                study_fixture.notes.append(str(exc))
+            result.fixtures.append(study_fixture)
+            return True
+        books = (payload or {}).get("bookmakerOdds") or {}
+        candidate = _active_book(books.get(self.candidate_slug))
+        references = {
+            slug: markets for slug in self.reference_slugs
+            if (markets := _active_book(books.get(slug))) is not None
+        }
+        if candidate is None:
+            study_fixture.notes.append(
+                f"Sin cuotas activas de {self.candidate_label} en el feed.")
+        elif not references:
+            study_fixture.notes.append(
+                "Sin referencias sharp activas "
+                f"({'/'.join(self.reference_slugs)}); no se compara.")
+        else:
+            study_fixture.selections = self._match_selections(
+                catalog, fixture, comp, event, candidate, references)
+            study_fixture.props, study_fixture.props_seen = \
+                self._prop_studies(catalog, fixture, comp, event,
+                                   candidate, study_fixture.notes)
+        result.fixtures.append(study_fixture)
+        return True
+
+    def _match_selections(self, catalog, fixture, comp, event,
+                          candidate, references: dict, *,
+                          include_football_spreads: bool = False
+                          ) -> list[StudySelection]:
+        """Todas las selecciones comparables con su EV (no solo alertas)."""
+        selections: list[StudySelection] = []
+        team1 = fixture.get("participant1Name", "Equipo 1")
+        team2 = fixture.get("participant2Name", "Equipo 2")
+        for market_id, cand_market in candidate.items():
+            info = catalog["markets"].get(str(market_id))
+            if info is None or info["playerProp"]:
+                continue
+            ref_markets = {
+                slug: markets[market_id]
+                for slug, markets in references.items()
+                if market_id in markets
+            }
+            if not ref_markets:
+                continue
+            if not _market_wanted(comp["sport"], info, cand_market,
+                                  *ref_markets.values()):
+                continue
+            # Estudio de fútbol: mercados principales (1X2, totales
+            # 1,5/2,5/3,5, ambos marcan). El hándicap asiático trae
+            # muchas líneas correlacionadas y ensucia el informe; el
+            # escaneo sí lo evalúa (alertas y registro completo).
+            if (comp["sport"] == "football"
+                    and info["marketType"] == "spreads"
+                    and not include_football_spreads):
+                continue
+            cand = _outcome_prices(info, cand_market)
+            if cand is None:
+                continue
+            fair_by_ref: dict[str, dict[str, float]] = {}
+            raw_by_ref: dict[str, dict[str, float]] = {}
+            for slug, ref_market in ref_markets.items():
+                ref = _outcome_prices(info, ref_market)
+                if ref is not None:
+                    fair_by_ref[slug] = devig(ref, method=self.devig_method)
+                    raw_by_ref[slug] = ref
+            if not fair_by_ref:
+                continue
+            combined, reference_label = self._combined_reference(fair_by_ref)
+            label, outcome_labels = _market_labels(info, team1, team2)
+            start = fixture.get("_start")
+            minutes_to_start = (
+                (start - self.now).total_seconds() / 60.0
+                if isinstance(start, datetime) else None)
+            for outcome, odds in cand.items():
+                fair = combined[outcome]
+                model_probability = None
+                if (self.football_model is not None
+                        and comp["sport"] == "football"
+                        and _market_family(info) in
+                        ("totals", "both_teams_score")):
+                    try:
+                        model_probability = self.football_model.probability(
+                            competition_id=fixture.get(
+                                "_competition_id", ""),
+                            home_team=team1, away_team=team2,
+                            market_family=_market_family(info),
+                            outcome=outcome_labels[outcome],
+                            start_time=start if isinstance(
+                                start, datetime) else None)
+                    except Exception:
+                        model_probability = None  # fallar abierto
+                ref_probs = [fair_ref[outcome]
+                             for fair_ref in fair_by_ref.values()]
+                selections.append(StudySelection(
+                    competition=comp["name"], event=event, market=label,
+                    outcome=outcome_labels[outcome], odds=float(odds),
+                    fair_probability=fair,
+                    ev=expected_value(fair, odds),
+                    reference=reference_label,
+                    threshold=self.ev_threshold,
+                    fixture_id=str(fixture.get("fixtureId") or ""),
+                    reference_count=len(fair_by_ref),
+                    reference_spread=(max(ref_probs) - min(ref_probs)
+                                      if len(ref_probs) > 1 else None),
+                    minutes_to_start=minutes_to_start,
+                    sport=comp["sport"],
+                    competition_id=fixture.get("_competition_id", ""),
+                    start_time=start if isinstance(start, datetime) else None,
+                    market_family=_market_family(info),
+                    reference_odds={
+                        slug: float(raw[outcome])
+                        for slug, raw in raw_by_ref.items()
+                        if outcome in raw},
+                    model_probability=model_probability,
+                    precision_cfg=self.precision_cfg))
+        selections.sort(key=lambda s: quality_sort_key(s.assessment),
+                        reverse=True)
+        return selections
+
+    def _prop_studies(self, catalog, fixture, comp, event, candidate,
+                      notes: list[str]) -> tuple[list[StudyProp], int]:
+        """Props activas de Winamax ES con proyección, EV y frecuencia."""
+        if comp["sport"] != "basketball":
+            return [], 0
+        props = _active_props(catalog, candidate)
+        if not props:
+            notes.append(
+                f"{self.candidate_label} no trae props de jugador activas "
+                "en el feed gratuito para este partido; sin líneas que "
+                "estudiar (no se inventan).")
+            return [], 0
+        if self.prop_context is None:
+            notes.append(
+                f"{len(props)} props activas de {self.candidate_label}, "
+                "pero sin fuente de estadísticas de jugador conectada.")
+            return [], len(props)
+        rows: list[StudyProp] = []
+        for prop in props:
+            try:
+                row = self.prop_context.player_stats(prop["player"])
+            except Exception as exc:  # ESPN caído: contexto, no tumbar
+                notes.append(f"Estadísticas ESPN no disponibles: {exc}")
+                break
+            if not row or not row.get("minutes"):
+                continue
+            stat = prop["stat"]
+            if stat == "player_points_rebounds_assists":
+                recent = sum(row.get(f) or 0 for f in
+                             ("points", "rebounds", "assists"))
+            else:
+                recent = row.get(_STAT_FIELD[stat])
+            if recent is None:
+                continue
+            # Mejora 2: proyección con forma reciente + temporada,
+            # dispersión real del gamelog, minutos recientes
+            # encogidos hacia la temporada y parte de lesiones.
+            season_mean = float(recent)
+            season_minutes = float(row["minutes"])
+            recent_games = []
+            if hasattr(self.prop_context, "recent_values"):
+                try:
+                    recent_games = self.prop_context.recent_values(
+                        row, stat) or []
+                except Exception:
+                    recent_games = []
+            injury = None
+            if hasattr(self.prop_context, "injury_status"):
+                try:
+                    injury = self.prop_context.injury_status(prop["player"])
+                except Exception:
+                    injury = None
+            if recent_games:
+                values = [float(g[stat]) for g in recent_games]
+                mins = [float(g["minutes"]) for g in recent_games
+                        if g.get("minutes")]
+                recent_mean = statistics.fmean(values)
+                recent_sd = (statistics.pstdev(values)
+                             if len(values) > 1 else None)
+                # 50/50 temporada/forma: ni la foto de temporada sola
+                # ni perseguir los últimos 3 partidos.
+                blended_mean = 0.5 * season_mean + 0.5 * recent_mean
+                recent_minutes = (statistics.fmean(mins[-10:])
+                                  if mins else season_minutes)
+                expected_minutes = (0.5 * season_minutes
+                                    + 0.5 * recent_minutes)
+                # Rol incierto si está tocado: minutos con descuento.
+                if injury and injury.lower() in (
+                        "day-to-day", "questionable", "doubtful"):
+                    expected_minutes *= 0.90
+                base_minutes = season_minutes
+                per_game = blended_mean * base_minutes / season_minutes \
+                    if season_minutes else blended_mean
+                projection = project_player_stat(
+                    stat=stat, recent_per_game=blended_mean,
+                    recent_minutes=season_minutes,
+                    expected_minutes=expected_minutes,
+                    recent_sd=recent_sd)
+            else:
+                expected_minutes = season_minutes
+                projection = project_player_stat(
+                    stat=stat, recent_per_game=season_mean,
+                    recent_minutes=season_minutes,
+                    expected_minutes=season_minutes)
+            p_over, p_under, p_push = line_probabilities(
+                projection.mean, projection.sd, prop["line"], stat=stat)
+            # Probabilidad justa del propio mercado de la prop
+            # (de-vig Shin más/menos): prior para encoger el modelo.
+            market_probs = {}
+            try:
+                fair_market = devig(
+                    {"over": float(prop["odds"]["over"]),
+                     "under": float(prop["odds"]["under"])},
+                    method=self.devig_method)
+                market_probs = fair_market
+            except Exception:
+                market_probs = {}
+            for side, p_raw in (("over", p_over), ("under", p_under)):
+                if not 0.0 < p_raw < 1.0:
+                    continue
+                odds = float(prop["odds"][side])
+                word = "Más" if side == "over" else "Menos"
+                try:
+                    rate = self.prop_context.hit_rate_data(
+                        row, stat, prop["line"])
+                except Exception:
+                    rate = None
+                hit = rate.describe_es(side) if rate else None
+                freq20, sample20 = _frequency(rate, side, 20)
+                freq10, _ = _frequency(rate, side, 10)
+                # Frecuencia suavizada (prior Beta 2,2) como prior.
+                freq_prior = None
+                if freq20 is not None and sample20:
+                    freq_prior = ((freq20 * sample20 + 2.0)
+                                  / (sample20 + 4.0))
+                p_win = shrink_probability(
+                    p_raw, frequency_p=freq_prior,
+                    market_p=market_probs.get(side))
+                start = fixture.get("_start")
+                rows.append(StudyProp(
+                    player=prop["player"], stat=stat,
+                    stat_label=STAT_LABELS_ES[stat], line=prop["line"],
+                    side=side,
+                    outcome=(f"{word} de {_fmt_num(prop['line'])} "
+                             f"{STAT_UNIT_ES[stat]}"),
+                    odds=odds, projection_mean=projection.mean,
+                    probability=p_win,
+                    ev=prop_expected_value(p_win, p_push, odds),
+                    hit_rate=hit, threshold=self.ev_threshold,
+                    frequency_20=freq20, frequency_10=freq10,
+                    sample_20=sample20,
+                    minutes=expected_minutes,
+                    injury_status=injury,
+                    raw_probability=p_raw,
+                    raw_ev=prop_expected_value(p_raw, p_push, odds),
+                    team=row.get("team") or "",
+                    projection_sd=projection.sd,
+                    fixture_id=str(fixture.get("fixtureId") or ""),
+                    competition=comp["name"],
+                    competition_id=fixture.get("_competition_id", "nba"),
+                    sport=comp["sport"], event=event,
+                    start_time=(start if isinstance(start, datetime)
+                                else None),
+                    minutes_to_start=(
+                        (start - self.now).total_seconds() / 60.0
+                        if isinstance(start, datetime) else None),
+                    precision_cfg=self.precision_cfg))
+        rows.sort(key=lambda p: quality_sort_key(p.assessment),
+                  reverse=True)
+        return rows, len(props)
+
+    def _fixtures(self, catalog, competition_ids, window_hours) -> list[dict]:
+        ids = competition_ids or list(COMPETITIONS)
+        start = self.now
+        end = start + timedelta(hours=window_hours)
+        # /fixtures exige from/to (máx. 10 días); se filtra la ventana exacta.
+        from_date = start.date().isoformat()
+        to_date = (end.date() + timedelta(days=1)).isoformat()
+        # Una petición por deporte (sportId), no por competición:
+        # verificado en vivo que devuelve tournamentId para filtrar.
+        by_sport: dict[int, dict[int, str]] = {}
+        for comp_id in ids:
+            comp = catalog["tournaments"][comp_id]
+            by_sport.setdefault(comp["sport_id"], {})[
+                comp["tournament_id"]] = comp_id
+        fixtures: list[dict] = []
+        for sport_id, tournament_to_comp in sorted(by_sport.items()):
+            items = self._fixtures_for_sport(
+                sport_id, tournament_to_comp, from_date, to_date)
+            for item in items:
+                if not item.get("hasOdds"):
+                    continue
+                if item.get("statusName") not in (None, "Upcoming"):
+                    continue  # empezado: el plan gratuito no da directo
+                start_time = _parse_time(item.get("startTime"))
+                if start_time is None or not (start < start_time <= end):
+                    continue
+                item = dict(item)
+                item["_start"] = start_time
+                fixtures.append(item)
+        fixtures.sort(key=lambda f: f["_start"])
+        return fixtures
+
+    def _fixtures_for_sport(self, sport_id, tournament_to_comp,
+                            from_date, to_date) -> list[dict]:
+        """Fixtures de nuestras competiciones de un deporte (con caché).
+
+        Caché TTL configurable (6 h): el segundo escaneo del día
+        reutiliza la lista si cubre el rango pedido y gasta solo en
+        /odds. Se cachean solo los fixtures de nuestras competiciones.
+        """
+        cached = self._load_fixtures_cache(sport_id, from_date, to_date)
+        if cached is not None:
+            self._notes.append(
+                f"Fixtures sportId {sport_id} desde caché "
+                f"(<{self.fixtures_cache_ttl_hours:g} h), sin gastar petición.")
+            return [dict(f) for f in cached
+                    if f.get("_competition_id") in tournament_to_comp.values()]
+        try:
+            payload = self._call(
+                self.client.fixtures, sportId=sport_id,
+                **{"from": from_date, "to": to_date})
+        except OddsPapiBudgetExceeded:
+            raise
+        except OddsPapiError as exc:
+            self._notes.append(
+                f"Fixtures sportId {sport_id} no disponibles ({exc})")
+            return []
+        items = []
+        for item in payload or []:
+            if not isinstance(item, dict):
+                continue
+            comp_id = tournament_to_comp.get(item.get("tournamentId"))
+            if comp_id is None:
+                continue  # otra competición del mismo deporte
+            item = dict(item)
+            item["_competition_id"] = comp_id
+            items.append(item)
+        self._save_fixtures_cache(sport_id, from_date, to_date, items)
+        return items
+
+    def _load_fixtures_cache(self, sport_id, from_date, to_date):
+        try:
+            data = json.loads(
+                self.fixtures_cache_path.read_text(encoding="utf-8"))
+            entry = data[str(sport_id)]
+            fetched = datetime.fromisoformat(entry["fetched_at"])
+        except (OSError, ValueError, KeyError, TypeError,
+                json.JSONDecodeError):
+            return None
+        if fetched.tzinfo is None:
+            fetched = fetched.replace(tzinfo=timezone.utc)
+        if self.now - fetched > timedelta(
+                hours=self.fixtures_cache_ttl_hours):
+            return None
+        # Solo sirve si el rango cacheado cubre el pedido.
+        if entry.get("from", "9999") > from_date or entry.get("to", "") < to_date:
+            return None
+        items = entry.get("fixtures")
+        return items if isinstance(items, list) else None
+
+    def _save_fixtures_cache(self, sport_id, from_date, to_date, items):
+        try:
+            try:
+                data = json.loads(
+                    self.fixtures_cache_path.read_text(encoding="utf-8"))
+                if not isinstance(data, dict):
+                    data = {}
+            except (OSError, json.JSONDecodeError):
+                data = {}
+            data[str(sport_id)] = {
+                "fetched_at": self.now.isoformat(timespec="seconds"),
+                "from": from_date, "to": to_date, "fixtures": items,
+            }
+            self.fixtures_cache_path.parent.mkdir(parents=True, exist_ok=True)
+            self.fixtures_cache_path.write_text(
+                json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        except OSError as exc:
+            self._notes.append(f"No se pudo guardar la caché de fixtures: {exc}")
+
+    def _scan_fixture(self, catalog, fixture, result: ScanResult) -> bool:
+        """True = seguir escaneando; False = parar (429/límite)."""
+        comp = COMPETITIONS[fixture["_competition_id"]]
+        event = (f"{fixture.get('participant1Name', '?')} vs "
+                 f"{fixture.get('participant2Name', '?')}")
+        try:
+            payload = self._call(self.client.odds, fixture["fixtureId"])
+        except OddsPapiBudgetExceeded as exc:
+            result.notes.append(str(exc))
+            return False
+        except OddsPapiError as exc:
+            if "429" in str(exc):
+                result.notes.append(f"{exc} Escaneo detenido.")
+                return False
+            if "403" in str(exc):
+                result.notes.append(
+                    f"{comp['name']} · {event}: HTTP 403 (directo no "
+                    "incluido en el plan gratuito o partido empezado); "
+                    "se salta sin reintentar.")
+            else:
+                result.notes.append(f"{comp['name']} · {event}: {exc}")
+            return True
+        result.fixtures_scanned += 1
+        books = (payload or {}).get("bookmakerOdds") or {}
+        candidate = _active_book(books.get(self.candidate_slug))
+        references = {
+            slug: markets for slug in self.reference_slugs
+            if (markets := _active_book(books.get(slug))) is not None
+        }
+        if candidate is None:
+            result.notes.append(
+                f"{comp['name']} · {event}: sin cuotas activas de "
+                f"{self.candidate_label} en el feed.")
+            return True
+        if not references:
+            result.notes.append(
+                f"{comp['name']} · {event}: sin referencias sharp activas "
+                f"({'/'.join(self.reference_slugs)}); no se compara.")
+            return True
+        # Mismo payload, sin peticiones extra: todo lo evaluado va
+        # al registro completo (incluido el hándicap de fútbol);
+        # las combinadas dobles siguen usando solo mercados
+        # principales, como en el estudio. Las alertas salen de
+        # estas selecciones ya clasificadas (referencia ponderada
+        # Shin + veto del modelo de goles), sin recalcular.
+        evaluated = self._match_selections(
+            catalog, fixture, comp, event, candidate, references,
+            include_football_spreads=True)
+        alerts = _cap_alerts_per_family([
+            s.to_alert(self.candidate_label) for s in evaluated
+            if s.status == "alerta"])
+        result.evaluations.extend(evaluated)
+        result.selections.extend(
+            s for s in evaluated
+            if not (s.sport == "football"
+                    and s.market_family == "spreads"))
+        alerts += self._prop_alerts(catalog, fixture, comp, event,
+                                     candidate, result)
+        alerts.sort(key=lambda a: (a.quality or 0.0, a.ev), reverse=True)
+        result.alerts.extend(alerts[: self.max_alerts_per_fixture])
+        return True
+
+    # -- mercados de partido --------------------------------------------------
+    def _match_alerts(self, catalog, fixture, comp, event,
+                      candidate, references: dict) -> list[Alert]:
+        alerts: list[Alert] = []
+        team1 = fixture.get("participant1Name", "Equipo 1")
+        team2 = fixture.get("participant2Name", "Equipo 2")
+        for market_id, cand_market in candidate.items():
+            info = catalog["markets"].get(str(market_id))
+            if info is None or info["playerProp"]:
+                continue
+            ref_markets = {
+                slug: markets[market_id]
+                for slug, markets in references.items()
+                if market_id in markets
+            }
+            if not ref_markets:
+                continue
+            if not _market_wanted(comp["sport"], info, cand_market,
+                                  *ref_markets.values()):
+                continue
+            cand = _outcome_prices(info, cand_market)
+            if cand is None:
+                continue  # mercado incompleto o inactivo en Winamax
+            fair_by_ref: dict[str, dict[str, float]] = {}
+            for slug, ref_market in ref_markets.items():
+                ref = _outcome_prices(info, ref_market)
+                if ref is not None:
+                    fair_by_ref[slug] = devig(ref, method=self.devig_method)
+            if not fair_by_ref:
+                continue
+            combined, reference_label = self._combined_reference(fair_by_ref)
+            label, outcome_labels = _market_labels(info, team1, team2)
+            start = fixture.get("_start")
+            minutes_to_start = (
+                (start - self.now).total_seconds() / 60.0
+                if isinstance(start, datetime) else None)
+            found = evaluate_market(
+                competition=comp["name"], event=event, market=label,
+                reference_odds={outcome_labels[k]: 1.0 / v
+                                for k, v in combined.items()},
+                fair_probabilities={outcome_labels[k]: v
+                                    for k, v in combined.items()},
+                candidate_odds_by_bookmaker={
+                    self.candidate_label: {
+                        outcome_labels[k]: v for k, v in cand.items()}},
+                ev_threshold=self.ev_threshold,
+                source="oddspapi", is_demo=False, phase="pre_match",
+                reference=reference_label,
+            )
+            # Precisión: EV sobre el umbral no basta; las referencias
+            # deben confirmar. Lo que no confirma no es alerta.
+            label_to_key = {v: k for k, v in outcome_labels.items()}
+            for alert in found:
+                key = label_to_key.get(alert.outcome)
+                ref_probs = [fair_ref[key] for fair_ref in
+                             fair_by_ref.values() if key in fair_ref]
+                assessment = classify_game_pick(
+                    ev=alert.ev, odds=alert.candidate_odds,
+                    fair_probability=alert.fair_probability,
+                    threshold=self.ev_threshold,
+                    reference_count=len(fair_by_ref),
+                    reference_spread=(max(ref_probs) - min(ref_probs)
+                                      if len(ref_probs) > 1 else None),
+                    minutes_to_start=minutes_to_start,
+                    cfg=self.precision_cfg)
+                if assessment.status != "alerta":
+                    continue
+                alert.confidence = assessment.confidence
+                alert.reason = assessment.reason_es
+                alert.quality = assessment.quality
+                alert.market_family = _market_family(info)
+                alerts.append(alert)
+        return _cap_alerts_per_family(alerts)
+
+    # -- mercados de jugador NBA ----------------------------------------------
+    def _prop_alerts(self, catalog, fixture, comp, event,
+                     candidate, result: ScanResult) -> list[Alert]:
+        if comp["sport"] != "basketball":
+            return []
+        props = _active_props(catalog, candidate)
+        result.winamax_props_seen += len(props)
+        if not props:
+            result.notes.append(
+                f"{comp['name']} · {event}: {self.candidate_label} no "
+                "trae props de jugador activas en el feed gratuito; "
+                "sin líneas que evaluar (no se inventan).")
+            return []
+        if self.prop_context is None:
+            result.notes.append(
+                f"{comp['name']} · {event}: {len(props)} props activas de "
+                f"{self.candidate_label}, pero sin fuente de estadísticas "
+                "de jugador conectada; no se evalúan.")
+            return []
+        # Misma evaluación que el estudio (modelo + frecuencia): así
+        # el registro completo guarda también las props que no
+        # alertan, sin duplicar la lógica ni gastar peticiones.
+        evaluated, _seen = self._prop_studies(
+            catalog, fixture, comp, event, candidate, result.notes)
+        result.evaluations.extend(evaluated)
+        result.props_evaluated += len({
+            (prop.player, prop.stat, prop.line) for prop in evaluated})
+        alerts: list[Alert] = []
+        for prop in evaluated:
+            # Sin doble confirmación (modelo + frecuencia) no hay
+            # alerta de prop: el modelo sin validar no manda solo.
+            if prop.status != "alerta":
+                continue
+            alerts.append(Alert(
+                competition=prop.competition, event=event,
+                market=prop.stat_label, outcome=prop.outcome,
+                bookmaker=self.candidate_label,
+                candidate_odds=prop.odds,
+                fair_probability=prop.probability, ev=prop.ev,
+                threshold=self.ev_threshold, source="oddspapi",
+                is_demo=False, phase="pre_match",
+                player=prop.player, team=prop.team, line=prop.line,
+                side=prop.side, projection_mean=prop.projection_mean,
+                projection_sd=prop.projection_sd,
+                hit_rate=prop.hit_rate,
+                confidence=prop.confidence, reason=prop.reason_es,
+                quality=prop.quality,
+                market_family=f"prop:{prop.stat}",
+                start_time=(prop.start_time.isoformat(timespec="seconds")
+                            if getattr(prop, "start_time", None) else None),
+            ))
+        return alerts
+
+
+def _round_robin_fixtures(fixtures: list[dict]) -> list[dict]:
+    """Reparte por competición: el más cercano de cada una, luego el 2.º...
+
+    Para el estudio, así un domingo de fútbol no tapa la NBA de la
+    noche ni una liga tapa a las demás con el tope de partidos.
+    """
+    by_comp: dict[str, list[dict]] = {}
+    for fixture in fixtures:  # ya vienen ordenados por hora
+        by_comp.setdefault(fixture["_competition_id"], []).append(fixture)
+    # La NBA va primero en el reparto: con 5 huecos y 5 ligas de
+    # fútbol, si mandara solo la hora la NBA de la noche quedaría
+    # fuera del estudio casi siempre.
+    queues = sorted(
+        by_comp.values(),
+        key=lambda q: (COMPETITIONS[q[0]["_competition_id"]]["sport"]
+                       != "basketball", q[0]["_start"]))
+    ordered: list[dict] = []
+    while queues:
+        queues = [q for q in queues if q]
+        for queue in queues:
+            ordered.append(queue.pop(0))
+    return ordered
+
+
+def _parse_time(value) -> datetime | None:
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def _active_book(book) -> dict | None:
+    """Mercados de una casa si está activa y no suspendida."""
+    if not isinstance(book, dict):
+        return None
+    if book.get("bookmakerIsActive") is False or book.get("suspended"):
+        return None
+    markets = book.get("markets")
+    return markets if isinstance(markets, dict) else None
+
+
+def _is_half_line(handicap) -> bool:
+    try:
+        doubled = float(handicap) * 2
+    except (TypeError, ValueError):
+        return False
+    return abs(doubled - round(doubled)) < 1e-9 and int(round(doubled)) % 2 == 1
+
+
+def _has_main_line(market_data) -> bool:
+    return any(
+        player.get("mainLine")
+        for outcome in (market_data.get("outcomes") or {}).values()
+        for player in (outcome.get("players") or {}).values()
+        if isinstance(player, dict)
+    )
+
+
+_REFERENCE_LABELS = {"pinnacle": "Pinnacle", "polymarket": "Polymarket"}
+
+
+def _market_wanted(sport: str, info: dict, cand_market, *ref_markets) -> bool:
+    mtype, handicap = info["marketType"], info.get("handicap")
+    main = _has_main_line(cand_market) or any(
+        _has_main_line(m) for m in ref_markets)
+    if sport == "football":
+        if mtype in ("1x2", "bothteamsscore"):
+            return True
+        if mtype == "totals":
+            # 1,5 y 3,5 vienen en el mismo payload que 2,5: cero
+            # peticiones extra. El tope por familia evita alertas
+            # correlacionadas de varias líneas de goles a la vez.
+            return handicap in (1.5, 2.5, 3.5)
+        if mtype == "spreads":
+            return _is_half_line(handicap) and main
+        return False
+    # Baloncesto
+    if mtype == "moneyline":
+        return True
+    if mtype in ("spreads", "totals"):
+        return _is_half_line(handicap) and main
+    return False
+
+
+def _outcome_prices(info: dict, market_data) -> dict[str, float] | None:
+    """{outcomeName: cuota} si el mercado está completo y activo."""
+    if not isinstance(market_data, dict) or market_data.get("marketActive") is False:
+        return None
+    prices: dict[str, float] = {}
+    outcomes = market_data.get("outcomes") or {}
+    for outcome in info.get("outcomes") or []:
+        data = outcomes.get(str(outcome["outcomeId"])) or {}
+        player = (data.get("players") or {}).get("0") or {}
+        price = player.get("price")
+        if player.get("active") is False or not isinstance(price, (int, float)):
+            return None
+        if price <= 1.0:
+            return None
+        prices[outcome["outcomeName"]] = float(price)
+    return prices or None
+
+
+def _fmt_num(value: float) -> str:
+    text = f"{value:g}".replace(".", ",")
+    return text
+
+
+def _fmt_signed(value: float) -> str:
+    return ("+" if value > 0 else "") + _fmt_num(value)
+
+
+def _market_labels(info: dict, team1: str, team2: str) -> tuple[str, dict]:
+    mtype, handicap = info["marketType"], float(info.get("handicap") or 0)
+    if mtype == "1x2":
+        return "1X2", {"1": team1, "X": "Empate", "2": team2}
+    if mtype == "moneyline":
+        return "Ganador", {"1": team1, "2": team2}
+    if mtype == "bothteamsscore":
+        return "Ambos marcan", {"Yes": "Sí", "No": "No"}
+    if mtype == "totals":
+        unit = "goles" if info["sportId"] == 10 else "puntos"
+        label = (f"Más/menos {_fmt_num(handicap)} goles"
+                 if unit == "goles" else "Total de puntos")
+        return label, {
+            "Over": f"Más de {_fmt_num(handicap)} {unit}",
+            "Under": f"Menos de {_fmt_num(handicap)} {unit}",
+        }
+    if mtype == "spreads":
+        label = ("Hándicap asiático" if info["sportId"] == 10
+                 else "Hándicap de puntos")
+        # El handicap del catálogo se suma al participante 1.
+        return label, {
+            "1": f"{team1} {_fmt_signed(handicap)}",
+            "2": f"{team2} {_fmt_signed(-handicap)}",
+        }
+    return info.get("marketName") or mtype, {}
+
+
+def _market_family(info: dict) -> str:
+    """Familia de mercado para el tope de alertas y el registro."""
+    return {
+        "1x2": "1x2",
+        "moneyline": "moneyline",
+        "bothteamsscore": "both_teams_score",
+        "totals": "totals",
+        "spreads": "spreads",
+    }.get(info.get("marketType"), info.get("marketType") or "otro")
+
+
+def _cap_alerts_per_family(alerts: list[Alert]) -> list[Alert]:
+    """Máximo una alerta por familia de mercado y partido.
+
+    Más de 1,5, más de 2,5 y ambos marcan son en gran parte la
+    misma señal de goles: alertar de todas infla el aviso sin
+    añadir información. Se queda la de mayor calidad (y, a igual
+    calidad, mayor EV). No cambia umbrales ni clasificaciones:
+    solo deduplica la salida.
+    """
+    best: dict[str, Alert] = {}
+    for alert in alerts:
+        family = alert.market_family or alert.market
+        current = best.get(family)
+        if current is None or (alert.quality or 0.0, alert.ev) > \
+                (current.quality or 0.0, current.ev):
+            best[family] = alert
+    return sorted(best.values(),
+                  key=lambda a: (a.quality or 0.0, a.ev), reverse=True)
+
+
+def _active_props(catalog, candidate_markets) -> list[dict]:
+    """Props activas de la casa candidata, agrupadas por jugador/línea."""
+    props: dict[tuple, dict] = {}
+    for market_id, market_data in candidate_markets.items():
+        info = catalog["markets"].get(str(market_id))
+        if not info or not info["playerProp"]:
+            continue
+        if market_data.get("marketActive") is False:
+            continue
+        stat = PROP_TYPE_TO_STAT[info["marketType"]]
+        outcome_names = {str(o["outcomeId"]): o["outcomeName"]
+                         for o in info.get("outcomes") or []}
+        for outcome_id, outcome_data in (market_data.get("outcomes") or {}).items():
+            side_name = outcome_names.get(str(outcome_id))
+            side = {"Over": "over", "Under": "under"}.get(side_name)
+            if side is None:
+                continue
+            for player_id, player in (outcome_data.get("players") or {}).items():
+                if not isinstance(player, dict) or player.get("active") is False:
+                    continue
+                price = player.get("price")
+                name = player.get("playerName")
+                if not name or not isinstance(price, (int, float)) or price <= 1.0:
+                    continue
+                key = (stat, float(info["handicap"]), str(player_id))
+                entry = props.setdefault(key, {
+                    "stat": stat, "line": float(info["handicap"]),
+                    "player": _display_name(name), "odds": {},
+                })
+                entry["odds"][side] = float(price)
+    # Solo líneas completas (más y menos) del mismo jugador.
+    return [p for p in props.values() if set(p["odds"]) == {"over", "under"}]
+
+
+def _display_name(name: str) -> str:
+    if "," in name:
+        last, first = [part.strip() for part in name.split(",", 1)]
+        return f"{first} {last}"
+    return name

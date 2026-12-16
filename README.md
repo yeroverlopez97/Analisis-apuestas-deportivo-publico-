@@ -1,0 +1,656 @@
+# Análisis deportivo de el usuario — bot de alertas + panel
+
+## Qué hay en este repositorio y cómo trabajar desde GitHub
+
+Este repo privado (`usuario/analisis-apuestas-deportivas`) guarda el
+**código del bot** completo: `main.py`, `bot/`, `tests/`, `config.json`,
+`fuentes-informacion.md` y la documentación del panel en `panel/`.
+
+- **Ejecutar el bot**: Python 3.10+, sin dependencias. Clona el repo y
+  sigue «Ejecutarlo hoy» más abajo (`--demo`, tests, `--scan`, `--estudio`).
+  Las claves (OddsPapi, Telegram) nunca van en el repo: viven en el
+  almacenamiento seguro de Muse / variables de entorno.
+- **Trabajar desde GitHub**: puedes leer y editar el código del bot aquí.
+  Ojo: los cambios hechos en Muse **no suben solos** a GitHub, y los
+  hechos en GitHub tampoco bajan solos a Muse. Para sincronizar, pide en
+  Muse «sube el proyecto a GitHub» (o avisa de qué cambiaste en GitHub
+  para bajarlo). Cada subida es una foto verificada, sin cachés, sin base
+  de datos, sin secretos y sin estudios con datos.
+- **El panel no está como código**: es una app interactiva de Muse y su
+  fuente no se puede exportar; en `panel/README.md` está qué hace, el
+  contrato de datos bot → panel y cómo pedir cambios. La versión
+  compartida para un amigo es una foto estática que se republica con el
+  toque de el usuario tras cada escaneo.
+- **No se sincroniza**: `data/alerts.sqlite`, `data/panel-alertas.json`,
+  cachés, estudios generados ni claves. Son datos vivos de Muse.
+
+---
+
+# Bot de análisis deportivo — prototipo de solo alertas
+
+Prototipo para el usuario: vigila cuotas de las **cinco grandes ligas de fútbol**
+(LaLiga, Premier League, Bundesliga, Serie A y Ligue 1) y la **NBA**, en
+**prepartido y en directo**, y avisa cuando una cuota parece tener valor
+frente a la referencia de mercado.
+
+**Lo que NO hace:** no coloca apuestas automáticamente, no se registra en
+ningún servicio, no gasta dinero y no promete ganancias. Solo alerta y
+registra, para medir si las señales tienen ventaja real antes de arriesgar
+un euro.
+
+Decisiones ya tomadas por el usuario (2026-12-13):
+
+- Modo **solo alertas**, arranque a **coste cero**.
+- Competiciones: las cinco grandes ligas + NBA.
+- **Prepartido y también directos.**
+- Casas a vigilar: **Winamax** (principal), **DAZN Bet** y **YoSports**,
+  en sus versiones españolas **.es**.
+- **Alertas por Telegram** (bot creado; pendiente guardar token de forma
+  segura y configurar `chat_id`; ver abajo).
+
+## Ejecutarlo hoy, sin clave ni registro
+
+Solo necesita Python 3.10+ (sin dependencias externas, solo stdlib):
+
+```bash
+cd ~/workspace/bot-analisis-deportivo
+python3 main.py --demo          # datos FICTICIOS etiquetados [DEMO]
+python3 -m unittest discover -s tests -v
+python3 main.py --budget-check  # coste en créditos del directo
+python3 main.py --list-alerts   # alertas registradas en SQLite
+```
+
+El modo demo usa equipos inventados para probar la tubería completa
+(de-vig → EV → alerta → registro). **Nunca son señales reales.**
+
+## Cómo funciona
+
+1. **Referencia justa**: se toma el consenso del mercado (mediana de cuotas
+   entre casas) y se le quita el margen (*de-vig* proporcional) para
+   estimar la probabilidad real de cada resultado.
+2. **Detección de valor**: si una casa vigilada paga una cuota con valor
+   esperado `EV = prob. justa × cuota − 1` igual o superior al umbral
+   (por defecto **+3 %**, configurable en `config.json`), salta la alerta
+   con partido, mercado, casa, cuota, probabilidad justa, cuota justa,
+   EV y hora. En directo añade minuto y marcador si la fuente los da.
+3. **Registro y CLV**: cada alerta se guarda en SQLite
+   (`data/alerts.sqlite`) con hueco para la cuota de cierre y el resultado.
+   Al anotar el cierre se calcula el CLV (cuánto mejor fue la cuota
+   alertada que la de cierre). Batir el cierre de forma sistemática es la
+   métrica para validar el sistema:
+
+   ```bash
+   python3 main.py --close-alert 1 --closing-odds 1.95 --result won
+   ```
+
+Mercados configurados — fútbol: 1X2, más/menos 1,5/2,5/3,5 goles,
+ambos marcan, hándicap asiático; NBA: ganador, hándicap de puntos,
+total de puntos.
+En la primera versión con datos reales solo se consulta `h2h` (1X2 /
+ganador) para cuidar los créditos; el resto está en `config.json` listo
+para ampliar.
+
+### Mercados de jugador NBA (puntos, rebotes, asistencias…)
+
+A petición del usuario (2026-12-13), la NBA añade mercados de jugador
+**adicionales** a ganador/hándicap/total, configurados en
+`config.json` → NBA → `player_markets`: puntos, rebotes, asistencias,
+triples y puntos+rebotes+asistencias del jugador (más/menos).
+
+El modelo vive en `bot/player_props.py` y es una **plantilla sin
+validar**, no una predicción: estima la media del jugador desde su
+producción reciente por minuto × minutos esperados, ajustada por ritmo
+del partido, defensa del rival en esa estadística, local/visitante y
+descanso (back-to-back penaliza); la dispersión sale de su desviación
+reciente o de un coeficiente por defecto según la estadística. Con
+aproximación normal (y empate posible si la línea es entera) calcula
+P(más)/P(menos) y el EV frente a la cuota, alertando con el mismo
+umbral del proyecto (+3 %). Supuestos y límites están documentados en
+el propio módulo: no modela cambios de rol, bajas de compañeros,
+faltas ni palizas, y los factores local/descanso no están calibrados.
+
+Con datos reales, el escaneo OddsPapi (abajo) evalúa solo props
+**activas de winamax.es** con medias de temporada de ESPN como
+producción reciente y minutos esperados = media de minutos. Cobertura
+verificada el 2026-12-13: irregular. En un partido las props solo
+venían de Stake; en otro winamax.es traía rebotes/triples/tapones
+pero casi todo **inactivo**, y en el escaneo real de prueba no vino
+ninguna prop activa de Winamax. Es decir: líneas de jugador de
+Winamax ES **sin confirmar de forma estable** en el feed gratuito; si
+no vienen, el escaneo lo dice y no inventa líneas. Nunca se usan
+props de otra casa como si fueran de Winamax.
+
+### Frecuencia del jugador (hit-rate)
+
+A petición del usuario, cada candidato lleva el contexto de
+frecuencia: en cuántos de sus últimos 5/10/20 partidos superó la
+línea (p. ej. «Superó 24,5 puntos en 15 de 20»), calculado del
+gamelog público de ESPN sin clave, con caché diaria por jugador
+(`bot/hit_rate.py`). Es contexto junto a proyección y EV, **no señal
+única**: un hit-rate alto con cuota baja puede no tener valor, porque
+la casa ya lo paga barato. Consulta manual verificada en vivo:
+
+```bash
+python3 main.py --player-hit-rate "Luka Doncic" --stat points --line 27.5
+# Superó 27,5 puntos en 16 de 20 de sus últimos 20 partidos
+python3 main.py --player-hit-rate "Luka Doncic" --stat pra --line 45.5
+```
+
+## Alertas por Telegram
+
+Canal decidido: Telegram. El notificador (`bot/telegram.py`, solo stdlib)
+envía cada alerta en español con competición, partido, mercado, casa,
+cuota, probabilidad estimada, EV, cuota justa, fase (prepartido o directo
+con minuto/marcador si aplica) y hora en **Atlantic/Canary**.
+
+Sin token o sin `chat_id` funciona en **dry-run**: imprime en consola el
+mensaje tal y como se enviaría y no envía nada real. Así se puede probar
+hoy con `python3 main.py --demo`.
+
+### Crear el bot y obtener el chat_id (lo hace el usuario)
+
+Nadie ha creado ninguna cuenta de Telegram para este prototipo. Cuando
+quieras activarlo:
+
+1. En Telegram, habla con **@BotFather** y envía `/newbot`. Te pedirá un
+   nombre y un usuario terminado en `bot` (p. ej. `alertas_deportivas_bot`).
+2. BotFather te dará un **token**. Ese token es una contraseña:
+   **no lo pegues en el chat** (ni aquí ni en ningún sitio), no va en el
+   código ni en `config.json`. Se guardará de forma segura y el programa
+   lo leerá de la variable de entorno `TELEGRAM_BOT_TOKEN`.
+3. Abre tu bot nuevo en Telegram y envíale `/start` (un bot no puede
+   escribirte hasta que tú le escribas primero).
+4. Con el token ya en el entorno seguro, descubre tu `chat_id`:
+
+   ```bash
+   export TELEGRAM_BOT_TOKEN="..."   # solo en un entorno seguro, nunca en el chat
+   python3 main.py --fetch-chat-ids
+   ```
+
+5. Guarda el `chat_id` en `config.json` (campo `telegram.chat_id`, no es
+   secreto) o en la variable `TELEGRAM_CHAT_ID`. A partir de ahí, cada
+   alerta se enviará a ese chat. Con `--no-telegram` se desactiva.
+
+## El directo a coste cero: polling, no tiempo real
+
+Con coste cero el directo será por **consultas periódicas (polling)**,
+no tiempo real continuo. La frecuencia real dependerá de la clave/plan
+de datos que se conecte.
+
+La guarda de créditos (`bot/budget.py`) evita agotar el plan gratuito
+(de referencia, 500 créditos/mes en The Odds API; verificar al
+registrarse). Cada ronda cuesta aprox. competiciones × mercados ×
+regiones créditos. Ejemplos (`python3 main.py --budget-check`):
+
+- Consultar 1 competición en directo cada 5 minutos durante 2 h/día
+  ya serían ~720 créditos/mes: más que todo el plan gratuito.
+- Por eso la configuración trae tope diario (16 créditos) y mensual
+  (500), intervalo configurable (`live.poll_interval_seconds`, 300 s por
+  defecto) y la idea de consultar **solo competiciones con partidos en
+  vivo**. La guarda bloquea la ronda si se pasaría del tope.
+
+En la práctica, a coste cero el directo será selectivo: ratos concretos
+y partidos concretos, no las 6 competiciones a la vez todo el día.
+
+## Casas .es y cobertura: la parte honesta
+
+Las tres casas elegidas están en `config.json` con aliases exactos
+(`Winamax ES`, `DAZN Bet ES`, `YoSports ES`). El alias es exacto a
+propósito: una cuota de «Winamax DE» o «Winamax FR» **no** se presenta
+como si fuera la de Winamax .es.
+
+Cobertura comprobada en buscador (diciembre 2026):
+
+- **The Odds API** (gratuito, proveedor seleccionado): su lista EU
+  muestra Winamax DE y Winamax FR, **sin Winamax ES ni DAZN Bet/YoSports
+  a la vista**. A coste cero sirve para validar la lógica, el de-vig, el
+  EV, el registro/CLV y la referencia o consenso de mercado, pero
+  **puede no dar las cuotas exactas .es de las tres casas elegidas**.
+  Si esas casas no vienen en la respuesta, simplemente no habrá alertas
+  de ellas; el programa lo avisa y no inventa cuotas.
+- **odds-api.io** (de pago): lista Winamax ES, DAZN Bet ES y YoSports ES
+  entre sus casas españolas, con prepartido y en vivo. Es la vía
+  probable para las cuotas exactas .es, pero **no es coste cero**.
+
+El proveedor está abstraído en `bot/providers.py` (`demo`,
+`the_odds_api`, `odds_api_io`) para poder cambiarlo sin tocar la lógica.
+El cliente de odds-api.io **no está implementado** a propósito: requiere
+clave de pago y una decisión expresa de gastar. Alternativa sin gastar:
+comprobación manual de la cuota .es cuando salte una señal de referencia.
+
+**No se promete cobertura gratuita de Winamax ES, DAZN Bet ES ni
+YoSports ES.** Eso depende del proveedor que se acabe conectando.
+
+## Fuentes conectadas (2026-12-13)
+
+### NBA oficial, sin clave (`bot/nba_official.py`)
+
+Cliente stdlib de los endpoints públicos de la liga (CDN + NBA Stats).
+**No es una API oficial soportada**: sin SLA, puede cambiar o bloquear
+IP de cloud sin aviso; los fallos salen como error claro, sin reintentos
+en bucle. Estadísticas y calendario se cachean a diario en
+`data/cache/nba/` para no martillear el servicio.
+
+```bash
+python3 main.py --nba-test          # marcador de hoy (solo lectura)
+python3 main.py --nba-teams         # ritmo, ORtg, DRtg, neto por equipo
+python3 main.py --nba-players       # minutos y medias pts/reb/ast/triples
+python3 main.py --nba-injury-report # URL del PDF oficial de lesiones
+```
+
+El informe de lesiones se publica como PDFs fechados enlazados desde
+`official.nba.com/nba-injury-report-<temporada>-season/` (sin JSON
+público); el cliente localiza el PDF más reciente, pero **parsearlo
+queda como hueco** (stdlib no trae lector PDF fiable).
+
+**Verificado el 2026-12-13:** desde este entorno la NBA oficial
+devuelve **HTTP 403** en el CDN y **timeout** en Stats, así que ESPN
+actúa de respaldo automático (abajo). No se insiste en bucle contra
+nba.com.
+
+### ESPN, respaldo NBA sin clave (`bot/espn_nba.py`)
+
+API pública **no oficial** de ESPN (la de su web): sin clave ni
+registro, verificada OK el 2026-12-13 en marcador, clasificación,
+lesiones, estadísticas de equipo y medias de jugadores. Puede cambiar
+o bloquear sin aviso. Datos lentos con caché diaria en
+`data/cache/espn-nba/`; el marcador va sin caché.
+
+Fallback automático (`NbaWithEspnFallback`): se intenta primero la
+NBA oficial y, si falla con 403/timeout, responde ESPN; la salida
+siempre registra la fuente (`Fuente: NBA oficial` o
+`Fuente: ESPN (respaldo)`). Matices honestos del respaldo: las medias
+de jugador ESPN son de temporada (no últimos N partidos) y el resumen
+de equipos cae a clasificación V-D, sin ritmo ni ratings.
+
+```bash
+python3 main.py --nba-test          # marcador: oficial -> ESPN si falla
+python3 main.py --nba-standings     # clasificación (ESPN)
+python3 main.py --nba-injuries      # lesiones por jugador (ESPN)
+python3 main.py --nba-players       # medias: oficial -> ESPN si falla
+python3 main.py --nba-teams         # ritmo/ratings -> clasificación ESPN
+python3 main.py --nba-injury-report # PDF oficial -> lista ESPN si falla
+```
+
+### OddsPapi conectado: escaneo real (`bot/oddspapi.py`, `bot/oddspapi_scan.py`)
+
+Clave gratuita guardada por la vía segura como conexión
+`custom.odds-papi` (host `api.oddspapi.io`, query_param `apiKey`;
+respaldo: variable `ODDSPAPI_API_KEY`; nunca en código, config, logs
+ni chat). Guarda mensual en SQLite de 250 peticiones.
+
+Verificado en vivo el 2026-12-13: catálogo de 326 casas con
+`winamax.es`; un `/odds` prepartido trae winamax.es y pinnacle en la
+misma respuesta; los partidos ya empezados devuelven **HTTP 403**:
+el directo **no está incluido** en el plan gratuito (se salta el
+partido, sin reintentar en bucle). DAZN Bet y YoSports no están en
+este catálogo.
+
+```bash
+python3 main.py --oddspapi-check  # presupuesto y catálogo/winamax.es
+python3 main.py --scan            # 6 competiciones, ventana 48 h
+python3 main.py --scan --competition nba --scan-max-fixtures 3
+```
+
+El escaneo descubre con caché local (`data/cache/oddspapi/catalog.json`,
+TTL 30 días) los tournamentId de las 6 competiciones (LaLiga 8,
+Premier League 17, Bundesliga 35, Serie A 23, Ligue 1 34, NBA 132) y
+el mapeo de mercados útiles (~1.200 de ~74.000); el catálogo no se
+pide en cada escaneo. Los fixtures se piden **por deporte**
+(`/fixtures?sportId=10/11`, verificado en vivo el 2026-12-13 que
+devuelve `tournamentId` en cada fixture para filtrar localmente las
+6 competiciones): 2 peticiones en vez de 6. La lista de fixtures se
+cachea 6 h (`data/cache/oddspapi/fixtures.json`), así que el segundo
+escaneo del día reutiliza la lista y gasta solo en `/odds`.
+Objetivo: **≤6 peticiones por escaneo** (2 fixtures + hasta 4 odds;
+con caché, hasta 6 odds). Cálculo mensual honesto: 250 peticiones
+a 2 escaneos/día dan ~4 por escaneo en un mes completo
+(250/30/2 = 4,16), no 12/día todo el mes; por eso hay un **tope
+automático** que reparte el presupuesto restante entre los escaneos
+que quedan del mes y degrada los partidos por escaneo cuando hace
+falta (con `--scan-max-requests` manual se salta el tope). Después:
+fixtures no empezados con cuotas en la ventana (48 h por defecto,
+los más cercanos primero) y `/odds` por partido comparando
+**winamax.es contra Pinnacle + Polymarket** como
+referencias sharp combinadas (mejora 3 del departamento,
+2026-12-13: de-vig **Shin** de cada referencia y media ponderada
+**Pinnacle 70 % / Polymarket 30 %**, configurable en
+`config.json` → `data_sources.oddspapi.scan.reference_weights` y
+`devig_method`; si falta una, se sigue con la otra renormalizada y
+la alerta dice referencias y pesos). Antes era mediana a partes
+iguales con de-vig proporcional, que sobreestima longshots y daba
+a Polymarket el mismo voto que a Pinnacle. Polymarket es **solo referencia informativa**, nunca casa
+donde apostar: en España no tiene licencia DGOJ y tiene
+expediente/bloqueo cautelar en 2026.
+
+Mercados comparados (misma línea en ambas casas): fútbol 1X2,
+más/menos 1,5/2,5/3,5 goles, ambos marcan y hándicap asiático
+(línea principal .5); NBA ganador, hándicap y total de puntos
+(línea principal .5). Los totales 1,5 y 3,5 salen del mismo
+payload `/odds` que el 2,5: **cero peticiones OddsPapi extra**.
+Como varias líneas de goles son en gran parte la misma señal,
+alerta **máximo una selección por familia de mercado y partido**
+(la de mayor calidad); el resto queda registrado como evaluado.
+Alertas a SQLite e impresión; Telegram solo si hay token/chat_id,
+si no dry-run claro. La salida reporta partidos mirados,
+peticiones gastadas y presupuesto restante.
+
+Prueba real acotada (2026-12-13): escaneo NBA de 3 partidos, 7
+peticiones (descubrimiento + fixtures + 3 odds), presupuesto
+22→29/250, **cero alertas** sobre el umbral y sin props activas de
+Winamax en esos partidos. Es un resultado válido: la mayoría de
+escaneos no encontrarán valor del +3 % contra referencias sharp.
+
+### Modo estudio (`--estudio`)
+
+Para analizar partidos como en Props.Cash/Outlier, pero con las
+cuotas reales de Winamax ES:
+
+```bash
+python3 main.py --estudio                     # próximos 36 h, 6 competiciones
+python3 main.py --estudio --competition nba   # solo NBA
+python3 main.py --estudio --estudio-horas 24 --estudio-max-fixtures 4
+```
+
+Genera un informe en español (hora canaria) con el EV de **cada**
+selección comparable, ordenado por calidad/precisión (ver abajo):
+fútbol 1X2, más/menos 1,5/2,5/3,5 goles y ambos marcan; NBA
+ganador, hándicap y
+total, más las props activas de Winamax ES con línea, cuota,
+proyección del modelo y frecuencia últimos 5/10/20, y las lesiones
+NBA de ESPN (caché diaria, sin coste OddsPapi). Los partidos se
+reparten entre competiciones para mezclar fútbol y NBA. Marcado:
+🔔 **ALERTA** solo con EV ≥ +3 % **y doble confirmación** (ver
+«Precisión de picks»), «cerca» si queda en observación (**solo
+contexto, no recomendación**) y «sin valor» si es negativo. El informe se imprime y se guarda en
+`estudios/AAAA-MM-DD-HHMM.md`. Respeta siempre el tope automático
+de presupuesto y reutiliza la caché de fixtures; no envía
+alertas ni Telegram y nunca apuesta, pero **sí registra las
+selecciones evaluadas** (ver «Registro completo» abajo). Si Winamax no trae
+props activas, lo dice y recuerda el estudio manual de frecuencia
+(`--player-hit-rate`).
+
+El estudio incluye además la sección **«Combinadas dobles
+>1,50»** (pedido por el usuario el 2026-12-13: busca cuotas por
+encima de 1,50 y no le importa combinar dos partidos si la
+estadística es muy favorable). Son pares de selecciones de
+**partidos distintos** (nunca del mismo: estarían correlacionadas
+y el cálculo dejaría de ser válido), cada pata con probabilidad
+justa ≥ 65 % y cuota total de Winamax por encima de 1,50,
+ordenadas por EV combinado (probabilidad conjunta = producto de
+probabilidades justas; EV = probabilidad conjunta × cuota total
+− 1), con cada pata, cuota total, probabilidad conjunta y el
+mismo marcado alerta / cerca / sin valor. Si ninguna llega a EV
+positivo, lo dice y muestra la mejor aunque sea negativa. Aviso
+que lleva el propio informe: combinar multiplica también el
+margen de la casa, así que una combinada solo tiene valor si las
+patas ya están bien pagadas por separado; cuota alta no significa
+buena apuesta. Filtros configurables en `config.json`
+(sección `combinadas`). En el escaneo de alertas (`--scan`) la
+misma lógica se reutiliza sin gastar peticiones extra: la mejor
+combinada, solo si es ALERTA con el criterio de precisión (patas
+sólidas por sí solas y EV combinado sobre el umbral), entra como una
+alerta registrada más (identificada como «Combinada doble», una
+por escaneo), sin cambiar el contrato de aviso de los escaneos
+programados.
+
+## Precisión de picks (doble confirmación)
+
+Pedido por el usuario el 2026-12-13 («las alertas no terminan de ser
+precisas»). Antes bastaba EV ≥ +3 % para decir ALERTA, y el modelo
+de props NBA —sin validar— producía EV de +20/+45 % que
+encabezaban el ranking: en el estudio del 2026-12-13 15:12 hubo 6
+props ALERTA y en 5 la frecuencia reciente contradecía el pick o
+era una cuota larga (Queta +0,5 triples @ 4,20, EV modelo +44,7 %
+con frecuencia 7/20). Ahora `bot/precision.py` clasifica cada pick
+con nivel, confianza (alta/media/baja) y motivo en español llano;
+el ranking ordena por calidad (nivel + EV capado al 12 %), no por
+EV bruto. Reglas (configurables en `config.json` → `precision`):
+
+- **Partido**: ALERTA exige EV sobre el umbral y referencias sharp
+  de acuerdo (Pinnacle y Polymarket no pueden discrepar más de 5
+  puntos de probabilidad; con una sola referencia nunca ALERTA, desde la sesión del departamento del 2026-12-14).
+  Cuotas <1,25 o >3,20 y partidos que empiezan en <20 min bajan a
+  «cerca» (observación).
+- **Prop NBA**: ALERTA exige doble confirmación — EV del modelo
+  ≥ +8 % **y** frecuencia últimos 20 que supere la probabilidad
+  implícita de la cuota en +5 puntos, sin contradicción en los
+  últimos 10, muestra ≥15 partidos, minutos medios ≥18 y cuota
+  entre 1,40 y 2,20, EV conservador entre +5 % y +15 %, margen de frecuencia +8 puntos, muestra ≥18 y minutos ≥20 (endurecido el 2026-12-14). Sin datos de frecuencia, nunca ALERTA.
+  Mejora 2 del departamento (2026-12-13): el modelo ya no infla —
+  proyección temporada+forma reciente del gamelog ESPN, dispersión
+  realista (CV por estadística, suelo Poisson √media, binomial
+  negativa discreta en rebotes/asistencias/triples en vez de
+  normal), minutos recientes encogidos hacia la temporada con
+  descuento si el jugador está tocado (Out/Doubtful veta), y
+  probabilidad encogida hacia la frecuencia suavizada y la
+  probabilidad justa del propio mercado de la prop. El **EV
+  conservador** (menor entre modelo encogido y frecuencia
+  suavizada Beta) es el principal y debe superar +3 % para
+  ALERTA. Reclasificando el estudio del 2026-12-13 con la tabla
+  guardada: de 6 ALERTA antiguas queda 1 (Mikel Brown, menos de
+  2,5 rebotes @ 1,62, EV conservador +8,5 % en vez de +20,6 %;
+  Queta pasa de +44,7 % a ~+17 % y queda en observación por cuota
+  larga). El panel ya mostraba el EV conservador como principal y
+  la etiqueta de referencia ahora incluye los pesos, sin cambios
+  de formato que rompan el panel.
+- **Combinada doble**: ALERTA solo si cada pata tiene valor por sí
+  sola (EV individual ≥ 0) además del EV combinado sobre el
+  umbral; una pata floja no se rescata combinando.
+
+En `--scan` solo entran como alertas registradas las que pasan la
+doble confirmación; el resto no se avisa. Esto reduce el número
+de alertas a propósito: menos ruido, picks más precisos. Sigue
+sin colocar apuestas.
+
+## Registro completo de selecciones evaluadas
+
+Desde la primera fase de mejora de fútbol (2026-12-13), escaneo y
+estudio guardan en SQLite (`data/alerts.sqlite`, tabla
+`evaluations`) **todas** las selecciones evaluadas, alerten o no:
+fixture, liga, deporte, mercado y familia, selección, cuota
+Winamax, cuota de cada referencia por separado (Pinnacle y
+Polymarket en JSON; en props NBA no hay referencia sharp y consta
+«modelo + frecuencia»), probabilidad justa, EV, clasificación
+(alerta/cerca/sin valor), confianza, motivo, calidad y minutos al
+inicio. Sin este registro no se puede medir calibración ni CLV sin
+sesgo de selección: mirar solo las alertas esconde los falsos
+positivos y negativos. La tabla `alerts` sigue siendo solo lo
+avisado, y ahora también persiste confianza/motivo/calidad (antes
+se calculaban pero no se guardaban; migración automática sobre la
+base existente, sin perder filas).
+
+Dedupe: una fila por fixture + mercado + selección + **ventana**
+(banda de minutos al inicio: >24 h, 12-24, 6-12, 3-6, 1-3, <1 h).
+Re-escanear dentro de la misma banda no infla el registro; al
+acercarse el partido se guarda una foto nueva, que es la que
+permitirá seguir la cuota hacia el cierre. El estudio registra
+igual que el escaneo, pero sigue sin enviar alertas.
+
+## Modelo de goles en sombra y ESPN fútbol
+
+El fútbol solo comparaba precios contra la referencia, sin
+probabilidad propia (la NBA sí tiene modelo/frecuencia). Primera
+fase, sin conectar nada a las alertas:
+
+- `bot/football_model.py`: núcleo puro Poisson + corrección
+  Dixon-Coles. Desde los goles esperados de cada equipo produce
+  una matriz de marcadores coherente y las probabilidades de 1X2,
+  totales ,5, ambos marcan y hándicap asiático ,5. **En sombra**:
+  no cambia clasificaciones ni umbrales hasta tener datos de
+  resultados/forma y calibración que lo respalden. No promete
+  valor.
+- `bot/espn_football.py`: cliente ESPN fútbol **sin clave**,
+  verificado en vivo el 2026-12-13 en las cinco ligas (marcador,
+  resultados por fecha y clasificación con goles a favor/en
+  contra, HTTP 200 en `esp.1`/`eng.1`/`ger.1`/`ita.1`/`fra.1`).
+  API no oficial, con caché diaria, igual que ESPN NBA. La
+  clasificación no trae cadena de forma; la forma saldrá de
+  resultados por fecha y los goles por partido alimentarán los
+  goles esperados cuando el modelo salga de sombra.
+- football-data.org y API-Football requerirían crear una clave
+  gratuita nueva: es decisión del usuario y **no se ha creado
+  ninguna cuenta ni clave** en esta fase.
+
+## Segunda fase de fútbol: backtest, veto del modelo y cierre (2026-12-13)
+
+Picks de fútbol más ajustados, con evidencia antes de tocar alertas:
+
+- `bot/football_backtest.py` + `python3 main.py --football-backtest`:
+  backtest *walk-forward* del modelo de goles contra resultados
+  reales ESPN (sin clave, sin gasto OddsPapi). Cada partido se
+  predice solo con los anteriores de su liga/temporada (ataque/
+  defensa con encogimiento hacia la media de la liga); parámetros
+  elegidos por rejilla en 2025-26 (1.511 partidos predichos:
+  k=20, rho=-0,10) y validados fuera de muestra en la 2026-27 en
+  curso (456 partidos predichos de 697 jugados). Log-loss en
+  validación (menor = mejor): 1X2 modelo 1,0211 vs media de liga
+  1,0713; más de 2,5 goles 0,6660 vs 0,6831; ambos marcan 0,6873
+  vs 0,6939. Acierto del favorito 1X2: 50,2 % vs 45,4 %.
+  Calibración: totales bien (error ~2 puntos por decil), ambos
+  marcan sobreestimado unos 3-5 puntos. Esto mide calibración
+  contra resultados, **no valor contra cuotas**: sin cuotas
+  históricas no hay EV demostrado.
+- `bot/football_shadow.py`: con esa evidencia, el modelo entra
+  solo como **segunda confirmación/veto suave** en totales y
+  ambos marcan. Si su probabilidad queda muy por debajo de la que
+  exige la cuota (margen `football_model_veto_margin`, 8 puntos),
+  la alerta baja a observación con el motivo a la vista. Nunca
+  crea ni promueve alertas: la señal sigue siendo el EV contra
+  Pinnacle+Polymarket. Si ESPN falla o los equipos no casan entre
+  OddsPapi y ESPN, no veta nada (fallo abierto). Se apaga con
+  `football_model.enabled=false` en `config.json`.
+- Cierre de evaluaciones: `python3 main.py
+  --close-football-evaluations` casa las selecciones de fútbol
+  registradas con el marcador real ESPN (por competición y
+  equipos, tolerando nombres distintos), guarda resultado y
+  marcador final, y muestra la calibración de lo cerrado
+  (probabilidad media vs acierto, EV medio y ROI por unidad, por
+  familia y estado). La cuota de cierre/CLV no se inventa: saldrá
+  de la última foto prepartido del registro. A 2026-12-13 aún no
+  había selecciones cerradas: hacen falta partidos jugados tras
+  el registro, y del orden de 50-100 cerradas por segmento para
+  concluir algo (criterio del departamento de investigación).
+- ESPN por temporada: `season_matches` pide los dos años
+  naturales que abarca una temporada europea y filtra por
+  `season.year` (verificado en vivo el 2026-12-13 en las cinco
+  ligas, caché diaria).
+
+Pendiente de esta línea: reajustar parámetros al cerrar la
+2026-27 y validar en la siguiente; revisar si el veto mejora la
+calibración de las alertas cuando haya 50+ cerradas; corregir la
+sobreestimación de ambos marcan si se confirma con más muestra.
+
+## Conectar datos reales (clave gratuita)
+
+Nadie se ha registrado en ningún sitio para construir esto. Cuando el
+usuario quiera, el paso es suyo:
+
+1. Crear cuenta gratuita en The Odds API y obtener la clave
+   (verificar créditos y condiciones vigentes en ese momento).
+2. Exportarla como variable de entorno (nunca pegarla en `config.json`
+   ni en el código):
+
+   ```bash
+   export ODDS_API_KEY="tu-clave"
+   python3 main.py        # una ronda prepartido + directo, con guarda de créditos
+   ```
+
+3. Sin clave, el programa cae automáticamente al modo demo.
+
+Los *sport keys* de The Odds API están en `config.json`
+(`soccer_spain_la_liga`, `soccer_epl`, `soccer_germany_bundesliga`,
+`soccer_italy_serie_a`, `soccer_france_ligue_one`, `basketball_nba`);
+conviene confirmarlos contra el endpoint de deportes al conectar la clave.
+
+## Estructura
+
+```
+bot-analisis-deportivo/
+├── main.py            # CLI: --demo, ronda real, --budget-check, --list-alerts, --close-alert
+├── config.json        # competiciones, mercados, casas .es, umbral EV, directo, créditos
+├── bot/
+│   ├── core.py        # de-vig, probabilidad justa, EV, alertas, CLV
+│   ├── budget.py      # guarda de créditos del polling en directo
+│   ├── providers.py   # abstracción de proveedor (demo / The Odds API / odds-api.io TODO)
+│   ├── telegram.py    # notificador Telegram (dry-run sin token/chat_id)
+│   ├── odds_api.py    # cliente The Odds API + datos demo ficticios
+│   ├── nba_official.py # NBA oficial sin clave: CDN, Stats (caché diaria), lesiones
+│   ├── espn_nba.py     # ESPN respaldo NBA + fallback automático con fuente
+│   ├── espn_football.py # ESPN fútbol sin clave: marcador/resultados/clasificación
+│   ├── football_model.py # modelo de goles (Poisson + Dixon-Coles)
+│   ├── football_backtest.py # backtest walk-forward vs resultados ESPN
+│   ├── football_shadow.py # modelo como veto suave en goles/ambos marcan
+│   ├── oddspapi.py    # cliente OddsPapi v4 + guarda 250/mes
+│   ├── oddspapi_scan.py # escaneo real winamax.es vs Pinnacle+Polymarket
+│   ├── hit_rate.py    # frecuencia últimos 5/10/20 (gamelog ESPN)
+│   ├── player_props.py # mercados de jugador NBA: proyección + EV
+│   ├── precision.py   # doble confirmación, confianza y ranking de picks
+│   ├── storage.py     # alertas + registro completo de evaluaciones (SQLite)
+│   └── config.py      # carga de config y clave desde entorno
+├── tests/             # tests con unittest (sin red), incl. test_player_props.py
+└── data/              # SQLite local (alertas y uso de créditos)
+```
+
+## Limitaciones y próximos pasos
+
+- Referencia del escaneo real: Pinnacle 70 % + Polymarket 30 % con
+  de-vig Shin (mejora 3). Polymarket solo como referencia
+  informativa. Pesos y método configurables; validar con CLV de
+  selecciones cerradas si el 70/30 y Shin baten al método antiguo.
+- Minuto y marcador en directo solo si la fuente los da; el endpoint de
+  cuotas no siempre los trae.
+- Mercados reales más allá de `h2h` y cliente de odds-api.io: pendientes
+  de clave/plan y de decisión del usuario.
+- Bot de Telegram creado; falta guardar el token de forma segura,
+  darle a Iniciar y configurar el `chat_id` para envíos reales.
+- OddsPapi conectado y escaneo real funcionando; directo no incluido
+  en gratis (403) y props de Winamax ES irregulares/sin confirmar.
+- PDF de lesiones NBA localizado pero sin parsear.
+- Sin programación automática (cron) por ahora: cada ronda se lanza a mano.
+
+## Juego responsable
+
+Esto es una herramienta de análisis, no una garantía de beneficio: la
+probabilidad «justa» es una estimación y puede estar equivocada. Si algún
+día se apuesta, solo en operadores con licencia en España, con bankroll
+separado, stakes pequeños (1–2 %) y límites de pérdida. +18.
+
+## Sincronización de alertas con el panel (2026-12-14)
+
+El panel importaba solo el estudio diario (refresco 11:15), así que las
+alertas de los escaneos (10:56 / 21:15 / domingo 19:15) registradas en
+SQLite no aparecían en el panel. Ahora `--scan`, `--estudio` y
+`--close-alert` exportan automáticamente todas las alertas reales
+(deduplicadas, sin demo) a `data/panel-alertas.json` con cuota,
+confianza, motivo, frecuencia, hora de inicio, estado
+(pendiente/ganada/perdida) y vigencia (vigente solo antes del inicio;
+caducada si el partido ya empezó y no está cerrada; cerrada con
+resultado). Manual: `python3 main.py --export-panel-alerts`.
+El panel debe leer ese fichero en cada refresco y fusionarlo con los
+picks del estudio por `dedupe_key`, mostrando las vigentes como
+alertas apostables, las caducadas marcadas «caducada, no apostar» (o
+fuera de picks vigentes) y las cerradas con ganada/perdida.
+
+## Cierre automático de alertas NBA de jugador (2026-12-15)
+
+Caso que lo motivó: Mikel Brown menos de 2,5 rebotes @1,74 ganó
+(hizo 2 rebotes, Nets 108-106 Pistons) pero seguía pendiente/
+caducada en el panel porque el único cierre era manual y exigía
+`--closing-odds`, y no había cuota de cierre. Resultado y CLV son
+independientes: ahora `bot/nba_close.py` cierra solo las alertas
+NBA de jugador ya jugadas con el gamelog ESPN (sin clave, sin
+gasto OddsPapi): casa el partido por hora de inicio y rival,
+compara el valor real de la estadística con la línea
+(ganada/perdida/nula si iguala línea entera) y guarda detalle
+(«Hizo 2 rebotes en 31 min…») y marcador. `closing_odds`/`clv`
+quedan NULL si no hay foto prepartido: no se inventan.
+
+Corre automáticamente al empezar `--scan` y `--estudio` (el
+escaneo de mañana cierra la madrugada NBA; el de noche, el día
+anterior) y a mano con `python3 main.py --close-nba-alerts`, que
+además exporta `data/panel-alertas.json`. Solo cierra si el inicio
+fue hace ≥3,5 h; si el jugador no jugó o ESPN aún no publica el
+partido, la alerta queda pendiente y se reintenta en el siguiente
+escaneo. El cierre manual también acepta ya solo resultado:
+`python3 main.py --close-alert ID --result won` (sin cuota).

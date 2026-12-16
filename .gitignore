@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+data/*.sqlite
+.env
+data/cache/
+data/panel-alertas.json
+estudios/*.md
