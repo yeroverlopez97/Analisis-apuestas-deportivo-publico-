@@ -217,7 +217,9 @@ def _tarjeta_mymatch(cand):
             f"<div class='pata'><div class='row'><strong>{html.escape(leg['player'])}"
             f" ({html.escape(leg['team'])})</strong>"
             f"<span class='odds'>{_pct(leg.get('prob'))}</span></div>"
-            f"<div>{html.escape(leg.get('label_es', ''))}</div>"
+            f"<div><b>{html.escape(leg.get('winamax_line_label') or leg.get('label_es', ''))}</b>"
+            f" <span class='muted'>({html.escape(leg.get('label_es', ''))}; "
+            f"escalón Winamax exacto a buscar)</span></div>"
             f"<div class='muted'>Lo hizo en {leg['freq20']['hits']} de "
             f"{leg['freq20']['sample']} últimos partidos · "
             f"{leg['freq10']['hits']} de {leg['freq10']['sample']} en los "
@@ -225,7 +227,8 @@ def _tarjeta_mymatch(cand):
             f"min de media · {html.escape(str(leg.get('injury_status', '')))}"
             f"<br>Últimos 10 valores: {ult}</div></div>")
         lineas_copiar.append(
-            f"- {leg['player']} ({leg['team']}): {leg.get('label_es','')}")
+            f"- {leg['player']} ({leg['team']}): "
+            f"{leg.get('winamax_line_label') or leg.get('label_es','')}")
     avisos = "".join(f"<p class='muted'>Aviso: {html.escape(w)}</p>"
                      for w in cand.get("warnings", []))
     rango = cand.get("joint_range") or [None, None]
@@ -287,6 +290,11 @@ def _seccion_mymatch(datos, ahora=None):
            "jugador</b>. Fuera <b>puntos+rebotes+asistencias</b> "
            "(no se combina con puntos/rebotes de otros) y fuera "
            "triples en MyMatch.</p>",
+           "<p class='llano'>🎯 <b>Escalones exactos Winamax:</b> "
+           "puntos <b>4,5/9,5/14,5/19,5/24,5</b> (de 5 en 5); "
+           "rebotes y asistencias <b>2,5/4,5/6,5/9,5/14,5</b>. "
+           "No existen líneas intermedias tipo 12,5 o 16,5 puntos "
+           "en MyMatch: ya no se proponen.</p>",
            f"<p class='muted'>{datos.get('games_considered', 0)} partidos "
            f"de hoy y esta madrugada mirados.</p>",
            "<details class='vermas'><summary>Cómo se calcula (detalle)</summary>"

@@ -45,7 +45,7 @@ CANARY = ZoneInfo("Atlantic/Canary")
 # Compatibilidad MyMatch Winamax ES (revisado 2026-12-16): la página
 # oficial solo garantiza en baloncesto puntos, rebotes y asistencias y
 # dice que las selecciones contradictorias desaparecen; no publica la
-# matriz completa. el usuario comprobó en la app que una pata combinada
+# matriz completa. comprobado en la app que una pata combinada
 # puntos+rebotes+asistencias no se deja montar con patas de puntos o
 # rebotes de otros jugadores. Criterio conservador: solo mercados
 # simples puntos/rebotes/asistencias, una pata por jugador. PRA queda
@@ -53,10 +53,32 @@ CANARY = ZoneInfo("Atlantic/Canary")
 # familia combinable en la página oficial (además es subconjunto de
 # puntos). Si Winamax confirma otra familia, se añade aquí y en tests.
 STAT_DEFS = {
-    "player_points": ("puntos", 8, 0.40),
-    "player_rebounds": ("rebotes", 4, 0.45),
+    "player_points": ("puntos", 5, 0.40),
+    "player_rebounds": ("rebotes", 3, 0.45),
     "player_assists": ("asistencias", 3, 0.40),
 }
+# Escalones (logros) reales de Winamax ES, observados en la app
+# y en apuestas MyMatch publicadas por Winamax (2026-12-16):
+# puntos salta de 5 en 5 (4,5/9,5/14,5/19,5/24,5/29,5/34,5) y
+# rebotes/asistencias van 2,5/4,5/6,5/9,5 y el siguiente observado
+# 14,5. NO hay líneas intermedias tipo 12,5/16,5 puntos ni 3,5/5,5
+# rebotes en MyMatch: proponerlas era inventar una línea que no se
+# puede buscar. El feed OddsPapi/PropLine no trae el MyMatch de
+# Winamax ES (PropLine ni siquiera trae Winamax ES), así que la
+# línea exacta a buscar es el escalón y la disponibilidad por
+# jugador/partido se comprueba en Winamax.
+WINAMAX_LADDERS = {
+    "player_points": tuple(5 * k - 0.5 for k in range(1, 13)),
+    "player_rebounds": (2.5, 4.5, 6.5, 9.5, 14.5),
+    "player_assists": (2.5, 4.5, 6.5, 9.5, 14.5),
+}
+LADDER_NOTE = (
+    "Escalones Winamax MyMatch (línea exacta a buscar): puntos "
+    "4,5/9,5/14,5/19,5/24,5/29,5/34,5 (de 5 en 5); rebotes y "
+    "asistencias 2,5/4,5/6,5/9,5/14,5. Nunca líneas intermedias "
+    "tipo 12,5 o 16,5 puntos: no existen en MyMatch. La "
+    "disponibilidad de cada escalón por jugador se comprueba en "
+    "Winamax; el feed no trae el MyMatch de Winamax ES.")
 COMBINABLE_STATS = frozenset(STAT_DEFS)
 INCOMPATIBLE_STATS = {
     "player_points_rebounds_assists": (
@@ -78,6 +100,9 @@ COMPATIBILITY_RULES = [
     "más/menos del mismo mercado).",
     "Winamax puede retirar una selección concreta por partido; si al "
     "montarla desaparece una pata, la candidata no vale tal cual.",
+    "Solo escalones Winamax: puntos 4,5/9,5/14,5/19,5/24,5... y "
+    "rebotes/asistencias 2,5/4,5/6,5/9,5/14,5; ninguna línea "
+    "intermedia inventada.",
 ]
 
 INJURY_EXCLUDE = {"out", "day-to-day", "doubtful", "questionable"}
@@ -92,7 +117,7 @@ METHOD_NOTE = (
     "cuota mínima justa = 1/probabilidad conjunta conservadora. "
     "Compatibilidad conservadora Winamax: solo puntos/rebotes/"
     "asistencias simples, una pata por jugador; sin "
-    "puntos+rebotes+asistencias ni triples."
+    "puntos+rebotes+asistencias ni triples. " + LADDER_NOTE
 )
 RISK_NOTE = (
     "Riesgo: la frecuencia pasada no garantiza nada (rival, paliza, "
@@ -100,8 +125,9 @@ RISK_NOTE = (
     "multiplica el margen de la casa. La cuota MyMatch de Winamax no "
     "viene en el feed y no se inventa: comprobarla en Winamax y solo "
     "tendría sentido si ofrece >= la cuota mínima justa y >1,50 con "
-    "estas líneas exactas o el logro inferior. Si Winamax solo trae "
-    "un logro superior, esta candidata ya no vale tal cual. Análisis, "
+    "estos escalones exactos. Si Winamax no trae ese escalón para "
+    "ese jugador o solo trae el superior, esta candidata ya no vale "
+    "tal cual. Análisis, "
     "no apuesta colocada ni recomendación automática."
 )
 
@@ -211,6 +237,12 @@ def compatibility_issues(legs: list[dict]) -> list[str]:
         seen.add(key)
         if leg.get("direction") not in (None, "over"):
             issues.append("selección contradictoria: solo «al menos X»")
+        line = leg.get("line")
+        if (stat in WINAMAX_LADDERS and isinstance(line, (int, float))
+                and float(line) not in WINAMAX_LADDERS[stat]):
+            issues.append(
+                f"línea {line} de {stat} no es un escalón Winamax "
+                "MyMatch (línea intermedia inventada)")
     return sorted(set(issues))
 
 
@@ -249,11 +281,12 @@ def leg_options(player: dict, games: list[dict],
         if mean20 <= 0:
             continue
         by_tier: dict[float, dict] = {}
-        max_threshold = int(max(values[-20:])) + 1
-        for threshold in range(min_threshold, max_threshold + 1):
+        for line in WINAMAX_LADDERS[stat]:
+            threshold = int(line + 0.5)
+            if threshold < min_threshold:
+                continue
             if threshold < min_ratio * mean20:
                 continue
-            line = threshold - 0.5
             f5 = _freq(values, line, 5)
             f10 = _freq(values, line, 10)
             f20 = _freq(values, line, 20)
@@ -285,6 +318,9 @@ def leg_options(player: dict, games: list[dict],
                 "threshold": threshold,
                 "direction": "over",
                 "label_es": f"al menos {threshold} {label}",
+                "winamax_line_label": (
+                    f"Más de {str(line).replace('.', ',')} {label}"),
+                "line_source": "escalon_winamax_mymatch_observado",
                 "freq5": f5, "freq10": f10, "freq20": f20,
                 "last_values": [int(v) if float(v).is_integer() else v
                                 for v in values[-10:]],
@@ -383,7 +419,7 @@ def build_candidate(game: dict, pool: list[dict],
         "Cuota MyMatch Winamax no disponible en el feed: comprobar en "
         f"Winamax; solo tendría sentido si ofrece >= "
         f"{estimate['min_fair_odds']:.2f} (cuota mínima justa) y "
-        f">{cfg.target_odds:.2f}, con estas líneas o el logro inferior."
+        f">{cfg.target_odds:.2f}, con estos escalones exactos."
         .replace(".", ","),
         "Lesiones/minutos según ESPN al generar; revisar parte y "
         "titulares antes del partido. Caducada al empezar: no apostar.",
@@ -550,6 +586,9 @@ def generate(espn, now: datetime | None = None,
                       "inventa. Comprobar en Winamax; solo si ofrece "
                       ">= cuota mínima justa y >1,50."),
         "compatibility_rules": COMPATIBILITY_RULES,
+        "winamax_ladders": {k: list(v)
+                            for k, v in WINAMAX_LADDERS.items()},
+        "ladder_note": LADDER_NOTE,
         "incompatible_families": INCOMPATIBLE_STATS,
         "config": {
             "min_freq20": cfg.min_freq20, "min_freq10": cfg.min_freq10,
@@ -609,8 +648,9 @@ def format_mymatch_es(payload: dict) -> str:
             "objetivo >1,50 en Winamax (comprobar, no viene en el feed)")
         for leg in cand["legs"]:
             lines.append(
-                f"  - {leg['player']} ({leg['team']}): {leg['label_es']} "
-                f"[más de {_fmt(leg['line'], 1)}] · "
+                f"  - {leg['player']} ({leg['team']}): "
+                f"{leg.get('winamax_line_label') or leg['label_es']} "
+                f"({leg['label_es']}) · "
                 f"{leg['freq5']['hits']}/{leg['freq5']['sample']} · "
                 f"{leg['freq10']['hits']}/{leg['freq10']['sample']} · "
                 f"{leg['freq20']['hits']}/{leg['freq20']['sample']} "

@@ -9,7 +9,7 @@ from bot.mymatch import (MyMatchConfig, build_candidate,
                          compatibility_issues, conservative_probability,
                          export_mymatch, format_mymatch_es, generate,
                          is_combinable, joint_estimate, leg_options,
-                         window_canary)
+                         window_canary, WINAMAX_LADDERS)
 from bot.pagina_github import _seccion_mymatch
 
 
@@ -95,7 +95,7 @@ class MyMatchTest(unittest.TestCase):
             self.assertEqual(len(leg["last_values"]), 10)
         self.assertEqual(
             leg_options(_player("X", "AAA", "x"), _log(), "Out", cfg), [])
-        flojo = _log(points=6, rebounds=3, assists=2, threes=0)
+        flojo = _log(points=4, rebounds=2, assists=2, threes=0)
         self.assertEqual(
             leg_options(_player("Y", "AAA", "y"), flojo, None, cfg), [])
 
@@ -151,17 +151,51 @@ class MyMatchTest(unittest.TestCase):
         mismo = [{**base, "stat": "player_points"},
                  {**base, "stat": "player_rebounds"}]
         self.assertFalse(is_combinable(mismo))
-        ok = [{**base, "stat": "player_points"},
+        ok = [{**base, "stat": "player_points", "line": 14.5},
               {"player": "B", "player_id": "b", "direction": "over",
-               "stat": "player_rebounds"},
+               "stat": "player_rebounds", "line": 4.5},
               {"player": "C", "player_id": "c", "direction": "over",
-               "stat": "player_assists"}]
+               "stat": "player_assists", "line": 2.5}]
         self.assertTrue(is_combinable(ok))
         legs = leg_options(_player("A0", "AAA", "a0"), _log(), None,
                            MyMatchConfig())
         self.assertTrue(legs)
         self.assertFalse({l["stat"] for l in legs} & {
             "player_points_rebounds_assists", "player_threes"})
+
+    def test_solo_escalones_winamax_sin_lineas_intermedias(self):
+        # Corrección 2026-12-16: Bane no tiene 12,5/16,5
+        # puntos en MyMatch; los escalones son 14,5/19,5.
+        self.assertEqual(WINAMAX_LADDERS["player_points"][:5],
+                         (4.5, 9.5, 14.5, 19.5, 24.5))
+        self.assertEqual(WINAMAX_LADDERS["player_rebounds"],
+                         (2.5, 4.5, 6.5, 9.5, 14.5))
+        self.assertEqual(WINAMAX_LADDERS["player_assists"],
+                         (2.5, 4.5, 6.5, 9.5, 14.5))
+        legs = leg_options(_player("Bane", "ORL", "bane"),
+                           _log(points=20, rebounds=8, assists=6),
+                           None, MyMatchConfig())
+        self.assertTrue(legs)
+        for leg in legs:
+            self.assertIn(leg["line"], WINAMAX_LADDERS[leg["stat"]])
+            self.assertNotIn(leg["line"], (12.5, 16.5, 3.5, 5.5))
+            self.assertIn("Más de", leg["winamax_line_label"])
+        inventada = [{"player": "Bane", "player_id": "b",
+                      "direction": "over", "stat": "player_points",
+                      "line": 16.5}]
+        self.assertFalse(is_combinable(inventada))
+        self.assertTrue(any("escalón" in i
+                            for i in compatibility_issues(inventada)))
+        payload = generate(
+            FakeEspn(),
+            now=datetime(2026, 12, 16, 21, 0, tzinfo=timezone.utc))
+        for cand in payload["candidates"]:
+            for leg in cand["legs"]:
+                self.assertIn(leg["line"], WINAMAX_LADDERS[leg["stat"]])
+        self.assertIn("14,5/19,5", payload["ladder_note"])
+        html = _seccion_mymatch(payload)
+        self.assertIn("Escalones exactos Winamax", html)
+        self.assertIn("Más de", html)
 
     def test_sin_patas_no_se_fuerza(self):
         game = {"start_utc": "2026-12-17T01:00:00+00:00",
