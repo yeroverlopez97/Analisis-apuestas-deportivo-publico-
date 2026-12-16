@@ -1,8 +1,8 @@
-# Análisis deportivo del usuario — bot de alertas + panel
+# Análisis deportivo de el usuario — bot de alertas + panel
 
 ## Qué hay en este repositorio y cómo trabajar desde GitHub
 
-Este repo privado (`usuario/analisis-apuestas-deportivas`) guarda el
+Este repo privado (`el repositorio privado`) guarda el
 **código del bot** completo: `main.py`, `bot/`, `tests/`, `config.json`,
 `fuentes-informacion.md` y la documentación del panel en `panel/`.
 
@@ -20,7 +20,7 @@ Este repo privado (`usuario/analisis-apuestas-deportivas`) guarda el
   fuente no se puede exportar; en `panel/README.md` está qué hace, el
   contrato de datos bot → panel y cómo pedir cambios. La versión
   compartida para un amigo es una foto estática que se republica con el
-  toque del usuario tras cada escaneo.
+  toque de el usuario tras cada escaneo.
 - **No se sincroniza**: `data/alerts.sqlite`, `data/panel-alertas.json`,
   cachés, estudios generados ni claves. Son datos vivos de Muse.
 
@@ -166,7 +166,7 @@ el pegado del token sin una vía nueva; estos pasos quedan como referencia
 histórica de cómo se creó:
 
 1. En Telegram, habla con **@BotFather** y envía `/newbot`. Te pedirá un
-   nombre y un usuario terminado en `bot` (p. ej. `alertas_deportivas_bot`).
+   nombre y un usuario terminado en `bot` (p. ej. `alertas_bot`).
 2. BotFather te dará un **token**. Ese token es una contraseña:
    **no lo pegues en el chat** (ni aquí ni en ningún sitio), no va en el
    código ni en `config.json`. Se guardará de forma segura y el programa
@@ -447,8 +447,8 @@ programados.
 ### Combinadas MyMatch mismo partido (`--mymatch`, 2026-12-16)
 
 Estilo MyMatch de Winamax: 3-5 patas del **mismo partido NBA** con
-líneas bajas de logro (puntos/rebotes y, si los datos dan,
-asistencias/triples/PRA), porcentajes muy altos aunque la cuota sea
+líneas bajas de logro solo de puntos, rebotes o asistencias
+simples, una pata por jugador, porcentajes muy altos aunque la cuota sea
 baja y cuota total objetivo >1,50.
 
 ```bash
@@ -466,6 +466,13 @@ conservador y pata débil señalada (`bot/mymatch.py`, umbrales en
 `config.json` → `mymatch`). Exporta `data/mymatch.json` (foto que
 caduca al empezar cada partido; también va en la pestaña MyMatch de
 la página de GitHub Pages).
+
+Compatibilidad conservadora (2026-12-16): Winamax solo garantiza
+puntos/rebotes/asistencias en baloncesto y retira selecciones
+contradictorias; una pata puntos+rebotes+asistencias no se deja montar
+con puntos/rebotes de otros jugadores, así que PRA queda fuera de
+MyMatch y también triples (no garantizado como familia combinable y
+subconjunto de puntos). Si al montar desaparece una pata, no vale.
 
 La cuota MyMatch de Winamax **no viene en el feed y no se inventa**:
 cada candidata lleva su cuota mínima justa
@@ -894,6 +901,12 @@ OpenFootball (cinco ligas, CC0) y OpenLigaDB (Bundesliga, ODbL).
 Exporta `data/contexto-fuentes.json`, se refresca con fallo blando al
 empezar escaneo/estudio y sale en la pestaña Fuentes de GitHub Pages.
 Es contexto en sombra: no crea alertas ni baja la doble confirmación.
-Candidatas con clave gratuita pendientes de OK del usuario: PitchAPI
-(xG/alineaciones fútbol), DunkAPI (NBA), PulseScore/The Odds API
-(referencia/CLV). Detalle y descartadas en `fuentes-informacion.md`.
+PitchAPI quedó conectado el 2026-12-16 con clave gratuita vía segura
+`custom.pitchapi` (15.000 peticiones/día verificadas): `bot/pitchapi_shadow.py`
+y `python3 main.py --pitchapi` dejan `data/pitchapi-contexto.json` con
+próximos partidos de las cinco ligas, alineaciones previstas/confirmadas
+y xG reciente por equipo tiro a tiro, fusionado en
+`data/contexto-fuentes.json` para panel y GitHub Pages. Primera foto:
+37 partidos, 3 alineaciones publicadas y xG de 96 equipos. Sombra
+2-4 semanas contra ESPN: no crea alertas ni baja la doble confirmación.
+PulseScore/The Odds API quedan como candidatas de referencia/CLV.

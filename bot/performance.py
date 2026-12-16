@@ -1,6 +1,6 @@
 """Precisión medible: cierre total, CLV honesto y rendimiento.
 
-Fase 1 aprobada por usuario (2026-12-16). La app solo puede decir
+Fase 1 aprobada por el usuario (2026-12-16). La app solo puede decir
 si precisa si cierra también lo que NO alertó: cerrar solo alertas
 esconde el sesgo de selección. Este módulo:
 
@@ -39,7 +39,7 @@ bruta (filas totales) se exporta aparte de la deduplicada.
 ROI plano hipotético: 1 unidad por selección cerrada, push/void
 devuelve la unidad (profit 0 y cuenta en el denominador). No es
 bankroll ni dinero real: ninguna alerta consta apostada sin
-confirmación de usuario.
+confirmación de el usuario.
 """
 from __future__ import annotations
 

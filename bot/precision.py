@@ -1,6 +1,6 @@
 """Precisión de picks: doble confirmación antes de decir ALERTA.
 
-Pedido por usuario el 2026-12-13: las alertas no terminaban de ser
+Pedido por el usuario el 2026-12-13: las alertas no terminaban de ser
 precisas. El problema era que un solo número (EV >= +3 %) marcaba
 ALERTA, y el modelo de props NBA —sin validar— producía EV de
 +20/+45 % que encabezaban el ranking por encima de picks sharp

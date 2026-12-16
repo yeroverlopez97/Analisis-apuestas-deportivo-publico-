@@ -61,6 +61,19 @@ COMPETITION_LABELS = {
 }
 SOURCE_REGISTRY = [
     {
+        "id": "pitchapi",
+        "name": "PitchAPI",
+        "status": "integrada_sombra",
+        "cost": "0 €, clave gratuita vía segura (15.000 peticiones/día)",
+        "contribution": (
+            "Fútbol cinco ligas: xG/xGOT tiro a tiro y xG reciente "
+            "por equipo, alineación prevista/confirmada cuando se "
+            "publica, árbitro y estadio cuando constan."
+        ),
+        "limit": "Servicio nuevo sin SLA; no es feed licenciado para apuestas. Solo sombra 2-4 semanas contra ESPN.",
+        "reliability": "Media; contexto y contraste, nunca crea alertas.",
+    },
+    {
         "id": "espn_summary",
         "name": "ESPN summary",
         "status": "integrada_contexto",

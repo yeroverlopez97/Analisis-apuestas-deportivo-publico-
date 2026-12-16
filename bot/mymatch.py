@@ -1,7 +1,7 @@
 """Combinadas MyMatch (mismo partido NBA, líneas bajas de logro).
 
 Estilo pedido el 2026-12-16: 3-5 patas del mismo partido, líneas bajas
-de puntos/rebotes (y asistencias/triples/PRA si los datos dan),
+solo de puntos, rebotes o asistencias,
 porcentajes muy altos aunque la cuota sea baja, cuota total objetivo
 >1,50. Solo análisis: nunca coloca apuestas ni registra apuestas de
 nadie.
@@ -42,14 +42,43 @@ from zoneinfo import ZoneInfo
 CANARY = ZoneInfo("Atlantic/Canary")
 
 # Estadística -> (etiqueta, logro mínimo con sentido, logro/media20 mínimo)
+# Compatibilidad MyMatch Winamax ES (revisado 2026-12-16): la página
+# oficial solo garantiza en baloncesto puntos, rebotes y asistencias y
+# dice que las selecciones contradictorias desaparecen; no publica la
+# matriz completa. el usuario comprobó en la app que una pata combinada
+# puntos+rebotes+asistencias no se deja montar con patas de puntos o
+# rebotes de otros jugadores. Criterio conservador: solo mercados
+# simples puntos/rebotes/asistencias, una pata por jugador. PRA queda
+# fuera por incompatible y triples fuera por no estar garantizado como
+# familia combinable en la página oficial (además es subconjunto de
+# puntos). Si Winamax confirma otra familia, se añade aquí y en tests.
 STAT_DEFS = {
     "player_points": ("puntos", 8, 0.40),
     "player_rebounds": ("rebotes", 4, 0.45),
     "player_assists": ("asistencias", 3, 0.40),
-    "player_threes": ("triples", 1, 0.35),
-    "player_points_rebounds_assists": (
-        "puntos+rebotes+asistencias", 15, 0.45),
 }
+COMBINABLE_STATS = frozenset(STAT_DEFS)
+INCOMPATIBLE_STATS = {
+    "player_points_rebounds_assists": (
+        "puntos+rebotes+asistencias no se combina en MyMatch con "
+        "puntos/rebotes/asistencias de otros jugadores"),
+    "player_threes": (
+        "triples no está garantizado como familia combinable MyMatch "
+        "y es subconjunto de puntos"),
+}
+COMPATIBILITY_RULES = [
+    "Solo patas simples de puntos, rebotes o asistencias.",
+    "Una sola pata por jugador; nunca dos mercados del mismo jugador.",
+    "Sin puntos+rebotes+asistencias: esa pata combinada no se deja "
+    "montar con puntos/rebotes/asistencias de otros jugadores.",
+    "Sin triples en MyMatch hasta que Winamax lo garantice como "
+    "familia combinable; siguen valiendo como pick suelto fuera de "
+    "MyMatch.",
+    "Todas las patas son «al menos X» (sin selecciones contradictorias "
+    "más/menos del mismo mercado).",
+    "Winamax puede retirar una selección concreta por partido; si al "
+    "montarla desaparece una pata, la candidata no vale tal cual.",
+]
 
 INJURY_EXCLUDE = {"out", "day-to-day", "doubtful", "questionable"}
 
@@ -60,7 +89,10 @@ METHOD_NOTE = (
     "rotación. Probabilidad de cada pata suavizada (prior Beta hacia "
     "80%, mezcla 20/10), no la frecuencia bruta. Conjunta = producto "
     "como referencia, descontado por correlación del mismo partido; "
-    "cuota mínima justa = 1/probabilidad conjunta conservadora."
+    "cuota mínima justa = 1/probabilidad conjunta conservadora. "
+    "Compatibilidad conservadora Winamax: solo puntos/rebotes/"
+    "asistencias simples, una pata por jugador; sin "
+    "puntos+rebotes+asistencias ni triples."
 )
 RISK_NOTE = (
     "Riesgo: la frecuencia pasada no garantiza nada (rival, paliza, "
@@ -157,6 +189,33 @@ def _freq(values: list[float], line: float, window: int) -> dict:
     hits = sum(1 for v in recent if v > line)
     return {"hits": hits, "sample": len(recent),
             "pct": round(hits / len(recent), 4) if recent else None}
+
+
+def compatibility_issues(legs: list[dict]) -> list[str]:
+    """Motivos por los que Winamax no dejaría montar estas patas juntas."""
+    issues = []
+    players = [l.get("player_id") or normalize_name(l.get("player") or "")
+               for l in legs]
+    if len(set(players)) != len(players):
+        issues.append("más de una pata del mismo jugador")
+    seen = set()
+    for idx, leg in enumerate(legs):
+        stat = leg.get("stat")
+        if stat in INCOMPATIBLE_STATS:
+            issues.append(INCOMPATIBLE_STATS[stat])
+        elif stat not in COMBINABLE_STATS:
+            issues.append(f"mercado no combinable en MyMatch: {stat}")
+        key = (players[idx], stat)
+        if key in seen:
+            issues.append("mercado repetido del mismo jugador")
+        seen.add(key)
+        if leg.get("direction") not in (None, "over"):
+            issues.append("selección contradictoria: solo «al menos X»")
+    return sorted(set(issues))
+
+
+def is_combinable(legs: list[dict]) -> bool:
+    return not compatibility_issues(legs)
 
 
 def leg_options(player: dict, games: list[dict],
@@ -275,9 +334,6 @@ def _combo_score(legs: list[dict], joint: float, cfg: MyMatchConfig) -> float:
     score -= 0.004 * sum(c * (c - 1) // 2 for c in teams.values())
     stats = Counter(l["stat"] for l in legs)
     score -= 0.003 * sum(c * (c - 1) // 2 for c in stats.values())
-    score -= 0.005 * stats.get("player_threes", 0)  # depende de intentar
-    # Estilo principal puntos/rebotes; PRA/asistencias solo si aportan.
-    score -= 0.006 * stats.get("player_points_rebounds_assists", 0)
     score -= 0.002 * stats.get("player_assists", 0)
     return score
 
@@ -302,12 +358,9 @@ def build_candidate(game: dict, pool: list[dict],
                 continue  # al menos una pata de cada equipo
             if max(team_counts.values()) > (3 if size == 5 else size - 1):
                 continue
-            stats = Counter(l["stat"] for l in legs)
-            if stats.get("player_threes", 0) > 1:
+            if not is_combinable(list(legs)):
                 continue
-            points_like = (stats.get("player_points", 0)
-                           + stats.get("player_points_rebounds_assists", 0))
-            if points_like > 3:
+            if Counter(l["stat"] for l in legs).get("player_points", 0) > 3:
                 continue
             estimate = joint_estimate([l["prob"] for l in legs])
             score = _combo_score(list(legs),
@@ -346,6 +399,12 @@ def build_candidate(game: dict, pool: list[dict],
         "away": game["away"]["team"], "home": game["home"]["team"],
         "start_time": game["start_utc"],
         "status": "candidata_a_comprobar_en_winamax",
+        "combinable": True,
+        "compatibility": {
+            "status": "combinable_segun_reglas_conservadoras",
+            "rules": COMPATIBILITY_RULES,
+            "excluded_families": sorted(INCOMPATIBLE_STATS),
+        },
         "legs": legs,
         **estimate,
         "target_odds": cfg.target_odds,
@@ -490,6 +549,8 @@ def generate(espn, now: datetime | None = None,
         "odds_note": ("Cuota MyMatch Winamax no viene en el feed: no se "
                       "inventa. Comprobar en Winamax; solo si ofrece "
                       ">= cuota mínima justa y >1,50."),
+        "compatibility_rules": COMPATIBILITY_RULES,
+        "incompatible_families": INCOMPATIBLE_STATS,
         "config": {
             "min_freq20": cfg.min_freq20, "min_freq10": cfg.min_freq10,
             "min_sample": cfg.min_sample,
@@ -529,6 +590,8 @@ def format_mymatch_es(payload: dict) -> str:
         f"{payload['window']['end'][:16]} · ESPN sin gasto OddsPapi",
         payload["method_note"],
         payload["risk_note"],
+        "Compatibilidad: " + " ".join(
+            payload.get("compatibility_rules", COMPATIBILITY_RULES)),
         f"Partidos en ventana: {payload['games_considered']} · "
         f"candidatas: {len(payload['candidates'])}",
     ]

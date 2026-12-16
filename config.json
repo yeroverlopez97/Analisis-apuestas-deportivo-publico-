@@ -355,6 +355,13 @@
       "window_hours": 36,
       "status": "integrado en sombra 2026-12-16 (bot/free_sources.py, --fuentes-gratis): ESPN summary, Open-Meteo, Hoops Menu, Hoops Nightly, OpenFootball y OpenLigaDB; sin clave ni gasto OddsPapi",
       "note": "Solo contexto/contraste para panel y GitHub Pages (data/contexto-fuentes.json). No crea ni promueve alertas, no sustituye Winamax ES y no baja la doble confirmación. Atribuciones: Open-Meteo CC BY 4.0 uso no comercial; Hoops Menu/Nightly CC BY 4.0; OpenFootball CC0; OpenLigaDB ODbL. ESPN summary es API pública no oficial sin SLA."
+    },
+    "pitchapi": {
+      "status": "conectado (clave gratuita vía segura custom.pitchapi, 15000 peticiones/día verificadas 2026-12-16); sombra en bot/pitchapi_shadow.py",
+      "base_url": "https://api.pitchapi.dev/v1",
+      "credential_name": "custom.pitchapi",
+      "enabled": true,
+      "note": "SOLO contexto en sombra: xG reciente tiro a tiro y alineaciones previstas/confirmadas de las cinco ligas en data/pitchapi-contexto.json, fusionado en contexto-fuentes.json para panel/Pages. No crea alertas, no sustituye Winamax ES ni baja la doble confirmación. No es feed licenciado para apuestas; medir 2-4 semanas contra ESPN."
     }
   },
   "football_model": {

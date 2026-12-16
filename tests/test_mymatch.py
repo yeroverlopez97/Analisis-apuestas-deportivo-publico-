@@ -6,9 +6,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from bot.mymatch import (MyMatchConfig, build_candidate,
-                         conservative_probability, export_mymatch,
-                         format_mymatch_es, generate, joint_estimate,
-                         leg_options, window_canary)
+                         compatibility_issues, conservative_probability,
+                         export_mymatch, format_mymatch_es, generate,
+                         is_combinable, joint_estimate, leg_options,
+                         window_canary)
 from bot.pagina_github import _seccion_mymatch
 
 
@@ -111,6 +112,11 @@ class MyMatchTest(unittest.TestCase):
             len({l["player"] for l in cand["legs"]}), len(cand["legs"]))
         self.assertNotIn("Lesionado",
                          [l["player"] for l in cand["legs"]])
+        self.assertTrue(cand["combinable"])
+        self.assertTrue(all(l["stat"] in {"player_points",
+                                          "player_rebounds",
+                                          "player_assists"}
+                            for l in cand["legs"]))
         self.assertIsNone(cand["winamax_odds"])  # no se inventa
         self.assertEqual(cand["target_odds"], 1.50)
         self.assertIn("weakest_leg", cand)
@@ -129,6 +135,33 @@ class MyMatchTest(unittest.TestCase):
                     "freq5", "freq10", "freq20", "last_values",
                     "minutes", "prob"):
             self.assertIn(key, leg)
+
+    def test_compatibilidad_pra_triples_y_mismo_jugador_fuera(self):
+        base = {"player": "A", "player_id": "a", "direction": "over"}
+        pra = [{**base, "stat": "player_points_rebounds_assists"},
+               {"player": "B", "player_id": "b", "direction": "over",
+                "stat": "player_rebounds"}]
+        self.assertFalse(is_combinable(pra))
+        self.assertTrue(any("no se combina" in i
+                            for i in compatibility_issues(pra)))
+        triples = [{**base, "stat": "player_threes"},
+                   {"player": "B", "player_id": "b", "direction": "over",
+                    "stat": "player_points"}]
+        self.assertFalse(is_combinable(triples))
+        mismo = [{**base, "stat": "player_points"},
+                 {**base, "stat": "player_rebounds"}]
+        self.assertFalse(is_combinable(mismo))
+        ok = [{**base, "stat": "player_points"},
+              {"player": "B", "player_id": "b", "direction": "over",
+               "stat": "player_rebounds"},
+              {"player": "C", "player_id": "c", "direction": "over",
+               "stat": "player_assists"}]
+        self.assertTrue(is_combinable(ok))
+        legs = leg_options(_player("A0", "AAA", "a0"), _log(), None,
+                           MyMatchConfig())
+        self.assertTrue(legs)
+        self.assertFalse({l["stat"] for l in legs} & {
+            "player_points_rebounds_assists", "player_threes"})
 
     def test_sin_patas_no_se_fuerza(self):
         game = {"start_utc": "2026-12-17T01:00:00+00:00",

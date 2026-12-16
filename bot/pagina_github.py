@@ -260,6 +260,9 @@ def _tarjeta_mymatch(cand):
             f"{_pct(cand.get('joint_probability'))} prudente · el número "
             f"grande es lo que debe pagar Winamax, no su cuota real</div>"
             f"<div class='badge'>{_cuota_mymatch_txt(cand)}</div>"
+            "<div class='badge'>✅ Combinable según reglas prudentes: "
+            "solo puntos/rebotes/asistencias, un jugador por pata; "
+            "sin puntos+rebotes+asistencias ni triples.</div>"
             + "".join(patas)
             + _botones_respaldo_copiar(respaldo, copiar, 'Copiar combinada')
             + "</article>")
@@ -279,6 +282,11 @@ def _seccion_mymatch(datos, ahora=None):
            "mínimo</b> para que valga; su cuota real no viene en los "
            "datos y <b>no se inventa</b>: mírala en Winamax antes de "
            "decidir.</p>",
+           "<p class='llano'>✅ <b>Solo combinaciones montables:</b> "
+           "puntos, rebotes o asistencias simples, <b>una pata por "
+           "jugador</b>. Fuera <b>puntos+rebotes+asistencias</b> "
+           "(no se combina con puntos/rebotes de otros) y fuera "
+           "triples en MyMatch.</p>",
            f"<p class='muted'>{datos.get('games_considered', 0)} partidos "
            f"de hoy y esta madrugada mirados.</p>",
            "<details class='vermas'><summary>Cómo se calcula (detalle)</summary>"
