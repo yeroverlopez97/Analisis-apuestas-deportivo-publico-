@@ -62,6 +62,30 @@ class PanelSyncTest(unittest.TestCase):
         self.assertEqual(alerts[0]["odds"], 1.74)
         self.assertEqual(alerts[0]["vigencia"], "vigente")
 
+    def test_study_alert_keeps_hit_rate(self):
+        # Caso 2026-12-17: alerta nacida del estudio (evaluación,
+        # sin fila en alerts) llegaba al panel sin frecuencia.
+        self.conn.execute(
+            "INSERT INTO evaluations (created_at, source, fixture_id,"
+            " competition, event, start_time, market, outcome,"
+            " bookmaker, candidate_odds, fair_probability, ev, status,"
+            " confidence, window_bucket, dedupe_key, player, line, side,"
+            " hit_rate)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            ("2026-12-17T11:17:37+00:00", "study", "f2", "NBA",
+             "Denver Nuggets vs Atlanta Hawks",
+             "2999-12-18T02:00:00+00:00", "Triples del jugador",
+             "Dyson Daniels · Menos de 0,5 triples", "Winamax ES",
+             1.68, 0.67, 0.12, "alerta", "media", "12-24h",
+             "f2|daniels", "Dyson Daniels", 0.5, "under",
+             "No superó 0,5 triples en 15 de 20"))
+        self.conn.commit()
+        alerts = [a for a in collect_panel_alerts(self.conn)
+                  if a["player"] == "Dyson Daniels"]
+        self.assertEqual(len(alerts), 1)
+        self.assertEqual(alerts[0]["hit_rate"],
+                         "No superó 0,5 triples en 15 de 20")
+
     def test_demo_alerts_excluded_and_historical_mikel_lost(self):
         self._alert(is_demo=1, player="Demo")
         alerts = collect_panel_alerts(self.conn)

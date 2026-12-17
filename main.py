@@ -741,7 +741,7 @@ def main(argv: list[str] | None = None) -> int:
         _export_panel(conn)
         return 0
     if args.football_backtest or args.close_football_evaluations:
-        from bot.espn_football import LEAGUES, EspnFootballClient, \
+        from bot.espn_football import DOMESTIC_LEAGUES, LEAGUES, EspnFootballClient, \
             EspnFootballError
         sources = config.get("data_sources", {})
         client = EspnFootballClient(
@@ -784,7 +784,7 @@ def main(argv: list[str] | None = None) -> int:
                 walk_forward,
             )
             fit_matches, validation_matches = [], []
-            for competition_id in sorted(LEAGUES):
+            for competition_id in DOMESTIC_LEAGUES:
                 fit_matches += client.season_matches(
                     competition_id, args.backtest_fit_season)
                 validation_matches += client.season_matches(

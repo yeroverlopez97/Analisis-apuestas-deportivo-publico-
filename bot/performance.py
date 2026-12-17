@@ -39,7 +39,7 @@ bruta (filas totales) se exporta aparte de la deduplicada.
 ROI plano hipotético: 1 unidad por selección cerrada, push/void
 devuelve la unidad (profit 0 y cuenta en el denominador). No es
 bankroll ni dinero real: ninguna alerta consta apostada sin
-confirmación de el usuario.
+confirmación del usuario.
 """
 from __future__ import annotations
 

@@ -1,6 +1,6 @@
 # Panel de análisis deportivo (Muse)
 
-El panel que usa el usuario —Picks de valor agrupados por partido/equipo
+El panel que usal usuario —Picks de valor agrupados por partido/equipo
 sin scroll infinito (alerta primera, resto tras «Ver más»), Señales de
 hoy/madrugada, Consultorio estadístico, Preguntar, NBA (equipos y
 jugadores), Partidos y Rendimiento— es una **app interactiva
@@ -72,7 +72,7 @@ Solo partidos de hoy y de esta madrugada en Picks y Señales.
 `panel-de-analisis-deportivo-compartido` es una foto estática de solo
 lectura para un amigo, con enlace público que abre cualquiera que lo
 tenga. No se actualiza sola: tras cada escaneo se prepara refrescada y
-se republica el mismo enlace (permiso permanente de el usuario desde el
+se republica el mismo enlace (permiso permanente del usuario desde el
 2026-12-16; el toque técnico de aprobación de Muse puede seguir
 apareciendo). Sin bankroll ni datos personales.
 

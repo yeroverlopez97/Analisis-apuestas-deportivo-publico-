@@ -344,6 +344,18 @@
         "nba": {
           "sport_id": 11,
           "tournament_id": 132
+        },
+        "champions_league": {
+          "sport_id": 10,
+          "tournament_id": 7
+        },
+        "europa_league": {
+          "sport_id": 10,
+          "tournament_id": 679
+        },
+        "conference_league": {
+          "sport_id": 10,
+          "tournament_id": 34480
         }
       },
       "scan": {

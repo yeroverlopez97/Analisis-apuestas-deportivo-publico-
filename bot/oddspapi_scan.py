@@ -1480,7 +1480,7 @@ class OddsPapiScanner:
         reutiliza la lista si cubre el rango pedido y gasta solo en
         /odds. Se cachean solo los fixtures de nuestras competiciones.
         """
-        cached = self._load_fixtures_cache(sport_id, from_date, to_date)
+        cached = self._load_fixtures_cache(sport_id, from_date, to_date, set(tournament_to_comp.values()))
         if cached is not None:
             self._notes.append(
                 f"Fixtures sportId {sport_id} desde caché "
@@ -1510,7 +1510,7 @@ class OddsPapiScanner:
         self._save_fixtures_cache(sport_id, from_date, to_date, items)
         return items
 
-    def _load_fixtures_cache(self, sport_id, from_date, to_date):
+    def _load_fixtures_cache(self, sport_id, from_date, to_date, competition_ids=None):
         try:
             data = json.loads(
                 self.fixtures_cache_path.read_text(encoding="utf-8"))
@@ -1527,6 +1527,8 @@ class OddsPapiScanner:
         # Solo sirve si el rango cacheado cubre el pedido.
         if entry.get("from", "9999") > from_date or entry.get("to", "") < to_date:
             return None
+        if competition_ids is not None and set(entry.get("competitions", [])) != set(competition_ids):
+            return None
         items = entry.get("fixtures")
         return items if isinstance(items, list) else None
 
@@ -1542,6 +1544,7 @@ class OddsPapiScanner:
             data[str(sport_id)] = {
                 "fetched_at": self.now.isoformat(timespec="seconds"),
                 "from": from_date, "to": to_date, "fixtures": items,
+                "competitions": sorted({f.get("_competition_id") for f in items} | {c for c, v in COMPETITIONS.items() if v["sport_id"] == sport_id}),
             }
             self.fixtures_cache_path.parent.mkdir(parents=True, exist_ok=True)
             self.fixtures_cache_path.write_text(

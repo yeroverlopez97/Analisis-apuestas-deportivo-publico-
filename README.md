@@ -20,7 +20,7 @@ Este repositorio guarda el
   fuente no se puede exportar; en `panel/README.md` está qué hace, el
   contrato de datos bot → panel y cómo pedir cambios. La versión
   compartida para un amigo es una foto estática que se republica con el
-  toque de el usuario tras cada escaneo.
+  toque del usuario tras cada escaneo.
 - **No se sincroniza**: `data/alerts.sqlite`, `data/panel-alertas.json`,
   cachés, estudios generados ni claves. Son datos vivos de Muse.
 
@@ -28,7 +28,7 @@ Este repositorio guarda el
 
 # Bot de análisis deportivo — prototipo de solo alertas
 
-Sistema para el usuario: vigila cuotas de las **cinco grandes ligas y UEFA (Champions, Europa y Conference)**
+Sistema paral usuario: vigila cuotas de las **cinco grandes ligas y UEFA (Champions, Europa y Conference)**
 (LaLiga, Premier League, Bundesliga, Serie A y Ligue 1) y la **NBA** en
 **prepartido** (el plan gratuito de OddsPapi no incluye el directo: ver
 «Limitaciones») y avisa cuando una cuota parece tener valor frente a la
@@ -166,7 +166,7 @@ el pegado del token sin una vía nueva; estos pasos quedan como referencia
 histórica de cómo se creó:
 
 1. En Telegram, habla con **@BotFather** y envía `/newbot`. Te pedirá un
-   nombre y un usuario terminado en `bot` (p. ej. `alertas_yerover_bot`).
+   nombre y un usuario terminado en `bot` (p. ej. `alertas_usuario_bot`).
 2. BotFather te dará un **token**. Ese token es una contraseña:
    **no lo pegues en el chat** (ni aquí ni en ningún sitio), no va en el
    código ni en `config.json`. Se guardará de forma segura y el programa
@@ -914,3 +914,33 @@ y xG reciente por equipo tiro a tiro, fusionado en
 37 partidos, 3 alineaciones publicadas y xG de 96 equipos. Sombra
 2-4 semanas contra ESPN: no crea alertas ni baja la doble confirmación.
 PulseScore/The Odds API quedan como candidatas de referencia/CLV.
+
+## QUILLO LAB en GitHub Pages: pantalla de decisión (2026-12-17)
+
+`python3 -m bot.pagina_github` regenera `docs/index.html` (foto
+estática; regenerar no refresca los datos). Inicio abre con una sola
+pantalla de decisión: veredicto en llano («hay decisión», «sin alerta
+que decidir» o «alerta en foto vieja: no decidir»), alerta top con
+cuenta atrás, siguiente acción y semáforo de frescura por bloque
+(alertas / MyMatch / señales-NBA: verde ≤6 h, ámbar ≤12 h «revisar
+cuota», rojo >12 h «foto vieja»), que el navegador envejece en vivo.
+Una alerta cuyo partido ya empezó no encabeza la decisión aunque siga
+sin cerrar: cuenta como caducada, no apostar, y su botón de copiar se
+desactiva al caducar.
+
+Cada pick (alerta, observación, MyMatch y combinada entre partidos)
+lleva la misma **explicación IA en cuatro pasos** dentro de «Ver
+respaldo»: qué miro, por qué pasa o falla, qué puede tumbarlo y qué
+comprobar en Winamax ES. Solo ordena lo que ya trae la foto (motivo,
+frecuencia 5/10/20, cuota, pata débil); si falta un dato se dice que
+falta. No cambia umbrales ni la doble confirmación: MyMatch sigue
+siendo estilo (4-5 patas, escalones reales, cuota estimada >1,50 con
+EV honesto; pasar de 1,50 no es valor si no alcanza la mínima justa),
+las rachas 5/10/20 son contexto y las fuentes gratuitas siguen en
+sombra sin crear alertas.
+
+Accesibilidad y poco scroll: salto al contenido, foco visible y al
+título al cambiar de pestaña, `aria-current`/`aria-pressed`/
+`aria-live`, barras de racha con rol `progressbar`, movimiento
+reducido y colores forzados; leyenda de estados, reglas MyMatch,
+rachas (8 visibles) y contexto PitchAPI van plegados tras «Ver más».

@@ -1,6 +1,6 @@
 # Fuentes de información y datos — bot de análisis deportivo
 
-Investigación realizada el **13 de diciembre de 2026** para el bot de el usuario:
+Investigación realizada el **13 de diciembre de 2026** para el bot del usuario:
 solo alertas, arranque a coste cero, cinco grandes ligas de fútbol
 (LaLiga, Premier League, Bundesliga, Serie A y Ligue 1) y NBA, prepartido
 y directo, casas Winamax ES (principal), DAZN Bet ES y YoSports ES, alertas
@@ -282,7 +282,7 @@ modelo plantilla está en `bot/player_props.py`, sin validar.
 
 ## Actualización 2026-12-16: fuentes gratuitas integradas y candidatas
 
-Investigación a petición de el usuario. Regla aplicada: coste cero, sin
+Investigación a petición del usuario. Regla aplicada: coste cero, sin
 scraping contra términos, sin bajar la doble confirmación y Winamax ES
 como única cuota apostable. Lo integrado va **en sombra/contexto**
 (`bot/free_sources.py`, `python3 main.py --fuentes-gratis`, exportación
@@ -307,7 +307,7 @@ esa noche no había fútbol y sí 16 NBA. Las alineaciones de fútbol aún
 no estaban publicadas a 2-3 días: ESPN las publica cerca del inicio,
 así que el valor real se medirá en escaneos próximos al partido.
 
-### Candidatas gratuitas que necesitan cuenta/clave de el usuario
+### Candidatas gratuitas que necesitan cuenta/clave del usuario
 
 No se creó ninguna cuenta. Si el usuario quiere, se crean una a una y la
 clave va por la vía segura, nunca por el chat. Orden recomendado:

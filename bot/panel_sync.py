@@ -110,7 +110,7 @@ def collect_panel_alerts(conn: sqlite3.Connection) -> list[dict]:
             "ev": r.get("ev"),
             "confidence": r.get("confidence"),
             "reason": r.get("reason"),
-            "hit_rate": None,
+            "hit_rate": r.get("hit_rate"),
             "status": "alerta",
             "result": r.get("result"),
             "result_detail": r.get("result_detail"),

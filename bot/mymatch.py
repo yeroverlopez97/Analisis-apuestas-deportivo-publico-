@@ -222,7 +222,7 @@ def joint_estimate(probs: list[float],
                    haircut_per_leg: float = 0.97) -> dict:
     """Producto + correlación + cuota real estimada tras recorte.
 
-    Recorte calibrado 2026-12-16 con foto real de el usuario: 3 patas
+    Recorte calibrado 2026-12-16 con foto real del usuario: 3 patas
     (Huerter +4,5 pts, Brooks +9,5 pts, Ausar +4,5 reb) con cuota
     justa ~1,52 pagaban 1,39 en Winamax: 1,39/1,52 ~= 0,914 ~=
     0,97**3. Se aplica x0,97 por pata como estimación, con rango.

@@ -131,6 +131,10 @@ _EVALUATION_MIGRATIONS = (
     ("final_score", "TEXT"), ("result_detail", "TEXT"),
     ("closing_source", "TEXT"), ("closing_snapshot_at", "TEXT"),
     ("closing_minutes_to_start", "REAL"), ("close_note", "TEXT"),
+    # Frecuencia 5/10/20 del prop (2026-12-17): las alertas que
+    # nacían del estudio llegaban al panel sin respaldo porque la
+    # evaluación no guardaba el hit_rate (Flemings y Daniels).
+    ("hit_rate", "TEXT"),
 )
 
 
@@ -338,6 +342,7 @@ class EvaluatedSelection:
     player: str | None = None
     line: float | None = None
     side: str | None = None
+    hit_rate: str | None = None
     created_at: str = field(
         default_factory=lambda: datetime.now(timezone.utc).isoformat(
             timespec="seconds"))
@@ -421,6 +426,7 @@ def evaluation_from_prop(prop, *, source: str,
         player=prop.player,
         line=float(prop.line),
         side=prop.side,
+        hit_rate=getattr(prop, "hit_rate", None),
         source=source,
         created_at=created_at or datetime.now(timezone.utc).isoformat(
             timespec="seconds"),
@@ -438,9 +444,9 @@ def insert_evaluation(conn: sqlite3.Connection,
             bookmaker, candidate_odds, reference_odds, reference_label,
             fair_probability, ev, threshold, status, confidence, reason,
             quality, minutes_to_start, window_bucket, dedupe_key,
-            player, line, side)
+            player, line, side, hit_rate)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             evaluation.created_at, evaluation.source, evaluation.fixture_id,
@@ -455,7 +461,7 @@ def insert_evaluation(conn: sqlite3.Connection,
             evaluation.confidence, evaluation.reason, evaluation.quality,
             evaluation.minutes_to_start, evaluation.bucket,
             evaluation.dedupe_key, evaluation.player, evaluation.line,
-            evaluation.side,
+            evaluation.side, evaluation.hit_rate,
         ),
     )
     conn.commit()

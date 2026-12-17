@@ -72,6 +72,8 @@ Plan vigente expresado en unidades para poder publicarlo:
 |---|---|---|---|
 | Salud sin red | `--health` | OK, 0 fallos | Cada escaneo / operaciones |
 | Frescura de exportaciones | `--health` (edad en horas) | ≤18 h; aviso si falta hora o es vieja, no darla por al día | Cada escaneo / calidad |
+| Decisión de Inicio (Pages) | `docs/index.html` regenerada | Veredicto + semáforo por bloque (verde ≤6 h, ámbar ≤12 h, rojo >12 h) + cuenta atrás; ninguna caducada encabezando ni copiable | Tras cada escaneo / calidad |
+| Explicación por pick | Tarjetas Pages (Ver respaldo) | 4 pasos (qué miro / por qué / qué lo tumba / qué comprobar) solo con datos de la foto; dato que falta se dice | Tras cambios / calidad |
 | Duplicados y caducadas vigentes | `--health`, panel | 0 y 0 | Cada escaneo / calidad |
 | Alerta visible en panel antes del partido | Panel «Alertas vigentes» | 100 %, una sola vez | Cada escaneo / operaciones |
 | Resultados contados sin reclamar | Cierre automático + aviso | 100 % en el escaneo siguiente | Cada escaneo / operaciones |
@@ -115,7 +117,7 @@ investigación de los lunes, en este orden y en llano.
       misma semana.
 - [ ] Privacidad: nada personal en lo compartido/público; revisar
       los ficheros que citan el nombre antes de copiar a público.
-- [ ] Cierre en llano para el usuario: qué va bien, qué no, y una
+- [ ] Cierre en llano paral usuario: qué va bien, qué no, y una
       sola decisión pendiente como máximo.
 
 ## Checklist por escaneo (resumen)
@@ -181,3 +183,18 @@ reserva para el domingo extra ni estudios (deuda ya anotada);
 incluir los domingos bajaría el tope de principio de mes de 4 a 3
 peticiones/escaneo a cambio de repartir exacto. Hoy no cambia
 (4 en ambos cálculos).
+
+## Mejora diferenciadora Pages (2026-12-17)
+
+Inicio pasa a pantalla de decisión (veredicto, siguiente acción,
+semáforo de frescura por bloque envejecido en el navegador y cuenta
+atrás/caducidad en servidor y en vivo), cada pick lleva explicación
+IA en cuatro pasos sin inventar datos, y se pliega lo secundario
+(leyenda, reglas MyMatch, rachas tras 8 visibles, PitchAPI tras 3)
+para recortar scroll. Accesibilidad: salto al contenido, foco al
+título por pestaña, estados aria y movimiento reducido. Sin cambios
+de umbrales, casa (solo Winamax ES), doble confirmación, MyMatch
+4-5 patas con EV honesto ni fuentes en sombra. Verificación: tests
+completos + `--health` + regenerar Pages y leer la URL en vivo; si
+Pages sirve la foto anterior, decir caché/retraso, no darla por
+actualizada.
