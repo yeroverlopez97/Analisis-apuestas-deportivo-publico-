@@ -117,7 +117,7 @@ class TestConfigAndDemo(unittest.TestCase):
         names = [c["name"] for c in config["competitions"]]
         self.assertEqual(
             names,
-            ["LaLiga", "Premier League", "Bundesliga", "Serie A", "Ligue 1", "NBA"],
+            ["LaLiga", "Premier League", "Bundesliga", "Serie A", "Ligue 1", "Champions League", "Europa League", "Conference League", "NBA"],
         )
         self.assertFalse(config["auto_betting"])
         self.assertEqual(config["timing"], "pre_match_and_live")
@@ -272,9 +272,9 @@ class TestTelegram(unittest.TestCase):
     def test_parse_chat_ids_and_token_not_in_config(self):
         from bot.telegram import parse_chat_ids
         payload = {"result": [{"message": {"chat": {
-            "id": 999, "first_name": "usuario"}}}]}
+            "id": 999, "first_name": "el usuario"}}}]}
         self.assertEqual(parse_chat_ids(payload),
-                         [{"chat_id": "999", "name": "usuario"}])
+                         [{"chat_id": "999", "name": "el usuario"}])
         config = load_config()
         self.assertEqual(config["alert_channel"], "telegram")
         self.assertNotIn("token", {k for k in config["telegram"]

@@ -2,7 +2,7 @@
 
 Verifica invariantes que el panel da por hechos: exportaciones
 presentes y parseables, alerta vigente única y futura, duplicados,
-caducadas no vigentes, cobertura declarada (cinco ligas y cinco
+caducadas no vigentes, cobertura declarada (ocho competiciones de fútbol y cinco
 props NBA, también a cero), respaldo visible de la alerta vigente,
 cierre pendiente y presupuesto OddsPapi dentro del límite.
 """
@@ -22,7 +22,8 @@ def _load(path: Path) -> dict:
 # cinco props acordadas se declaran siempre, también a cero con
 # motivo; si desaparecen de la exportación, es un fallo, no un cero.
 _FOOTBALL_LEAGUES = ("LaLiga", "Premier League", "Bundesliga",
-                     "Serie A", "Ligue 1")
+                     "Serie A", "Ligue 1", "Champions League",
+                     "Europa League", "Conference League")
 _PROP_MARKETS = ("player_points", "player_rebounds", "player_assists",
                  "player_threes", "player_points_rebounds_assists")
 # Sin observación del feed en >48 h: dos días de escaneos sin mirar
@@ -318,7 +319,7 @@ def format_health_es(report: dict) -> str:
             f"semáforo {c.get('oddspapi_semaforo')})")
     if c.get("ligas_declaradas") is not None:
         lines.append(
-            f"Cobertura declarada: {c.get('ligas_declaradas')}/5 ligas · "
+            f"Cobertura declarada: {c.get("ligas_declaradas")}/8 competiciones fútbol · "
             f"{c.get('props_declaradas')}/5 props NBA · "
             "observación del feed: "
             + ("sin registrar"

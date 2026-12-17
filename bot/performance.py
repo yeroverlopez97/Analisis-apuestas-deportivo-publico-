@@ -64,7 +64,8 @@ CLOSING_MAX_MINUTES_TO_START = 60.0
 SMALL_SAMPLE_N = 50
 RESULTS = ("won", "lost", "void")
 FOOTBALL_LEAGUES = ("LaLiga", "Premier League", "Bundesliga",
-                    "Serie A", "Ligue 1")
+                    "Serie A", "Ligue 1", "Champions League",
+                    "Europa League", "Conference League")
 PROP_MARKET_ORDER = (
     "player_points", "player_rebounds", "player_assists",
     "player_threes", "player_points_rebounds_assists",

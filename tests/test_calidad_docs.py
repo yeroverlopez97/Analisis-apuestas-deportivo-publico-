@@ -10,8 +10,8 @@ class DocsPublicosTests(unittest.TestCase):
             texto = (BASE / rel).read_text(encoding="utf-8")
             self.assertNotRegex(texto, r"[\w.+-]+@[\w-]+\.[\w.]+", rel)
             self.assertNotRegex(texto, r"[1-9][\d.,]*\s*€", rel)  # 0 € sí vale
-            self.assertNotIn("usuario", texto, rel)
-            self.assertNotIn("usuariolopez", texto.lower(), rel)
+            self.assertNotIn("el usuario", texto, rel)
+            self.assertNotIn("yeroverlopez", texto.lower(), rel)
     def test_guardarrailes_clave_presentes(self):
         ops = (BASE / "docs/operaciones-calidad.md").read_text(encoding="utf-8")
         for frase in ("única casa vigilada es Winamax ES", "no está cubierto", "hipotético",

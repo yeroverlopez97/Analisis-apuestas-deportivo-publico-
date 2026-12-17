@@ -10,7 +10,7 @@ class HealthTests(unittest.TestCase):
         (base/"data").mkdir()
         (base/"data"/"panel-alertas.json").write_text(json.dumps({"alerts":alerts}))
         perf={"coverage":{"alerts_total":len(alerts),"alerts_clv_n":0,"evaluations_deduped_total":0,"pending_reasons":{}},
-              "football_by_competition":{lg:{} for lg in ("LaLiga","Premier League","Bundesliga","Serie A","Ligue 1")},
+              "football_by_competition":{lg:{} for lg in ("LaLiga","Premier League","Bundesliga","Serie A","Ligue 1","Champions League","Europa League","Conference League")},
               "market_coverage":{"latest_feed_observation":{"observed_at":"2026-12-16T10:56:00+00:00","source":"scan","basketball_fixtures_observed":1},
                                  "prop_markets":{m:{} for m in ("player_points","player_rebounds","player_assists","player_threes","player_points_rebounds_assists")}}}
         (base/"data"/"panel-rendimiento.json").write_text(json.dumps(perf))

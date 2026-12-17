@@ -8,7 +8,7 @@ los partidos ya empezados devuelven HTTP 403 en el plan gratuito
 
 Flujo de un escaneo (solo alertas, nunca apuesta):
 1. Descubrimiento con caché local (data/cache/oddspapi/catalog.json):
-   tournamentId de las 6 competiciones y mapeo de mercados necesarios.
+   tournamentId de las 9 competiciones y mapeo de mercados necesarios.
    El catálogo /markets es enorme (~74k): se cachea solo lo que usa el
    bot y no se pide en cada escaneo (TTL configurable, 30 días).
 2. Fixtures próximos en la ventana (48 h por defecto), solo no
@@ -103,6 +103,19 @@ COMPETITIONS = {
                 "tournament_id": 23, "slug": "serie-a", "category": "italy"},
     "ligue_1": {"name": "Ligue 1", "sport": "football", "sport_id": 10,
                 "tournament_id": 34, "slug": "ligue-1", "category": "france"},
+    # UEFA verificadas 2026-12-17: OddsPapi tournamentId 7/679/34480.
+    "champions_league": {"name": "Champions League", "sport": "football",
+                         "sport_id": 10, "tournament_id": 7,
+                         "slug": "uefa-champions-league",
+                         "category": "international-clubs"},
+    "europa_league": {"name": "Europa League", "sport": "football",
+                      "sport_id": 10, "tournament_id": 679,
+                      "slug": "uefa-europa-league",
+                      "category": "international-clubs"},
+    "conference_league": {"name": "Conference League", "sport": "football",
+                          "sport_id": 10, "tournament_id": 34480,
+                          "slug": "uefa-conference-league",
+                          "category": "international-clubs"},
     "nba": {"name": "NBA", "sport": "basketball", "sport_id": 11,
             "tournament_id": 132, "slug": "nba", "category": "usa"},
 }
@@ -832,9 +845,16 @@ class OddsPapiScanner:
                             "name": item.get("tournamentName"),
                         }
         missing = [c for c in COMPETITIONS if c not in tournaments]
+        for comp_id in missing:
+            comp = COMPETITIONS[comp_id]
+            tournaments[comp_id] = {
+                "sport_id": comp["sport_id"],
+                "tournament_id": comp["tournament_id"],
+                "slug": comp["slug"], "category": comp["category"],
+                "name": comp["name"]}
         if missing:
-            raise OddsPapiError(
-                "Descubrimiento OddsPapi: no se encontraron torneos para "
+            self._notes.append(
+                "Torneos completados con IDs verificados sin gasto: "
                 + ", ".join(missing))
         markets = {}
         for market in self._call(self.client.markets) or []:
@@ -863,7 +883,7 @@ class OddsPapiScanner:
         self._catalog = catalog
         self._notes.append(
             f"Catálogo OddsPapi descargado y cacheado "
-            f"({len(markets)} mercados útiles de 6 competiciones).")
+            f"({len(markets)} mercados útiles de {len(COMPETITIONS)} competiciones).")
         return catalog
 
     def _load_cache(self) -> dict | None:
@@ -880,6 +900,15 @@ class OddsPapiScanner:
             return None
         if not catalog.get("tournaments") or not catalog.get("markets"):
             return None
+        # Competiciones añadidas tras cachear: completar con IDs
+        # verificados sin gastar una petición de redescubrimiento.
+        tournaments = catalog.setdefault("tournaments", {})
+        for comp_id, comp in COMPETITIONS.items():
+            tournaments.setdefault(comp_id, {
+                "sport_id": comp["sport_id"],
+                "tournament_id": comp["tournament_id"],
+                "slug": comp["slug"], "category": comp["category"],
+                "name": comp["name"]})
         return catalog
 
     def _cached_tournaments(self) -> dict:
@@ -1745,7 +1774,7 @@ def _balanced_fixtures(fixtures: list[dict], limit: int,
                        now: datetime,
                        recent_ids: set[str] | None = None,
                        scores: dict | None = None) -> list[dict]:
-    """Reparte el tope del escaneo entre las 6 competiciones.
+    """Reparte el tope del escaneo entre las 9 competiciones.
 
     Regla (fase 2, mismo max_fixtures y mismo presupuesto):
     1. Inminente manda: los partidos que empiezan en

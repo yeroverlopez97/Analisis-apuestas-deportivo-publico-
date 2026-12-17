@@ -753,6 +753,7 @@ button:focus-visible,summary:focus-visible{{outline:3px solid var(--amber);outli
 <div class="kpis"><div class="kpi"><b>{won}-{lost}</b><span>alertas cerradas (ganadas-perdidas)</span></div>
 <div class="kpi"><b>{roi_txt}</b><span>rendimiento hipotético a stake plano</span></div>
 <div class="kpi"><b>{len(vigentes)}</b><span>alertas vigentes ahora</span></div></div>
+<p class="muted">Cobertura fútbol: cinco grandes ligas + Champions League, Europa League y Conference League, con la misma doble confirmación; más mercado no baja el listón.</p>
 <p class="muted">Esto es análisis, no apuestas colocadas. Solo cuotas de Winamax. Muestra pequeña: orienta, no demuestra ventaja.</p></section>
 <section id="picks"><h2>⭐ Picks del último estudio</h2>
 <p class="muted">{html.escape(titulo_estudio)} · {n_alerta} alerta(s) y {n_obs} en observación. Lo «sin valor» se descarta y no sale aquí.</p>

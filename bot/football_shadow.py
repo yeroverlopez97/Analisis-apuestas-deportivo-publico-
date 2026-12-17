@@ -26,7 +26,7 @@ from __future__ import annotations
 import re
 from datetime import date, datetime, timezone
 
-from .espn_football import LEAGUES, EspnFootballClient
+from .espn_football import DOMESTIC_LEAGUES, EspnFootballClient
 from .football_backtest import BacktestParams, _TeamState, _lambdas
 from .football_model import market_probabilities
 from .storage import _teams_match
@@ -74,7 +74,7 @@ class FootballShadowModel:
                     away_team: str, market_family: str, outcome: str,
                     start_time: datetime | None = None) -> float | None:
         """P(selección) según el modelo, o None si no se puede saber."""
-        if competition_id not in LEAGUES or market_family not in GOAL_FAMILIES:
+        if competition_id not in DOMESTIC_LEAGUES or market_family not in GOAL_FAMILIES:
             return None
         try:
             matches = self._season_matches(competition_id)

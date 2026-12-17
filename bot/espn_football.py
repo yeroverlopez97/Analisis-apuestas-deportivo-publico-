@@ -39,7 +39,13 @@ LEAGUES = {
     "bundesliga": "ger.1",
     "serie_a": "ita.1",
     "ligue_1": "fra.1",
+    "champions_league": "uefa.champions",
+    "europa_league": "uefa.europa",
+    "conference_league": "uefa.europa.conf",
 }
+# El modelo de goles validado es doméstico: en UEFA no veta.
+DOMESTIC_LEAGUES = ("laliga", "premier_league", "bundesliga",
+                    "serie_a", "ligue_1")
 
 SITE_BASE = "https://site.api.espn.com/apis/site/v2/sports/soccer"
 STANDINGS_BASE = "https://site.api.espn.com/apis/v2/sports/soccer"

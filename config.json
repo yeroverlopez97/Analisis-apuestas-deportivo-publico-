@@ -190,6 +190,42 @@
       "sport": "football"
     },
     {
+      "id": "champions_league",
+      "markets": [
+        "1x2",
+        "over_under_2_5_goals",
+        "both_teams_to_score",
+        "asian_handicap"
+      ],
+      "name": "Champions League",
+      "odds_api_sport_key": "soccer_uefa_champions_league",
+      "sport": "football"
+    },
+    {
+      "id": "europa_league",
+      "markets": [
+        "1x2",
+        "over_under_2_5_goals",
+        "both_teams_to_score",
+        "asian_handicap"
+      ],
+      "name": "Europa League",
+      "odds_api_sport_key": "soccer_uefa_europa_league",
+      "sport": "football"
+    },
+    {
+      "id": "conference_league",
+      "markets": [
+        "1x2",
+        "over_under_2_5_goals",
+        "both_teams_to_score",
+        "asian_handicap"
+      ],
+      "name": "Conference League",
+      "odds_api_sport_key": "soccer_uefa_conference_league",
+      "sport": "football"
+    },
+    {
       "id": "nba",
       "markets": [
         "winner",

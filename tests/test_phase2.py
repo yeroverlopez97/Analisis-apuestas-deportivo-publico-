@@ -39,10 +39,10 @@ class BalancedFixturesTest(unittest.TestCase):
         for comp_id in COMP_IDS:
             fixtures.append(_fixture(comp_id, 30))
             fixtures.append(_fixture(comp_id, 31, "-2"))
-        chosen = _balanced_fixtures(fixtures, 6, NOW)
+        chosen = _balanced_fixtures(fixtures, len(COMP_IDS), NOW)
         self.assertEqual(
             {f["_competition_id"] for f in chosen}, set(COMP_IDS))
-        chosen12 = _balanced_fixtures(fixtures, 12, NOW)
+        chosen12 = _balanced_fixtures(fixtures, 2 * len(COMP_IDS), NOW)
         for comp_id in COMP_IDS:
             self.assertEqual(
                 sum(f["_competition_id"] == comp_id
@@ -51,10 +51,12 @@ class BalancedFixturesTest(unittest.TestCase):
     def test_rotation_covers_all_competitions_over_slots(self):
         # Tope 4 < 6 competiciones, todo lejos: la rotación por
         # tramo hace que en 3 tramos todas hayan entrado alguna vez.
-        fixtures = [_fixture(comp_id, 40) for comp_id in COMP_IDS]
         seen = set()
-        for slot in range(3):
+        for slot in range(9):
             now = NOW + timedelta(hours=12 * slot)
+            fixtures = [{**_fixture(comp_id, 40),
+                         "_start": now + timedelta(hours=40)}
+                        for comp_id in COMP_IDS]
             chosen = _balanced_fixtures(fixtures, 4, now)
             self.assertEqual(len(chosen), 4)
             seen |= {f["_competition_id"] for f in chosen}
@@ -265,7 +267,7 @@ class PropCoverageTest(unittest.TestCase):
 
 
 class PerformanceByLeagueTest(unittest.TestCase):
-    def test_football_by_competition_always_five_leagues(self):
+    def test_football_by_competition_always_eight_competitions(self):
         conn = connect(":memory:")
         base = dict(
             created_at="2026-12-14T12:00:00+00:00", source="scan",
@@ -291,7 +293,8 @@ class PerformanceByLeagueTest(unittest.TestCase):
         self.assertEqual(
             set(by_league),
             {"LaLiga", "Premier League", "Bundesliga", "Serie A",
-             "Ligue 1"})
+             "Ligue 1", "Champions League", "Europa League",
+             "Conference League"})
         self.assertEqual(by_league["LaLiga"]["n"], 1)
         self.assertEqual(by_league["Bundesliga"]["n"], 1)
         # Sin evaluaciones: cero explícito, no desaparición.

@@ -57,6 +57,9 @@ COMPETITION_LABELS = {
     "bundesliga": "Bundesliga",
     "serie_a": "Serie A",
     "ligue_1": "Ligue 1",
+    "champions_league": "Champions League",
+    "europa_league": "Europa League",
+    "conference_league": "Conference League",
     "nba": "NBA",
 }
 SOURCE_REGISTRY = [
@@ -66,7 +69,7 @@ SOURCE_REGISTRY = [
         "status": "integrada_sombra",
         "cost": "0 €, clave gratuita vía segura (15.000 peticiones/día)",
         "contribution": (
-            "Fútbol cinco ligas: xG/xGOT tiro a tiro y xG reciente "
+            "Fútbol cinco ligas y UEFA: xG/xGOT tiro a tiro y xG reciente "
             "por equipo, alineación prevista/confirmada cuando se "
             "publica, árbitro y estadio cuando constan."
         ),

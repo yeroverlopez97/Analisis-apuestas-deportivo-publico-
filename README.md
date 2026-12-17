@@ -1,8 +1,8 @@
-# Análisis deportivo de el usuario — bot de alertas + panel
+# Análisis deportivo — bot de alertas + panel
 
 ## Qué hay en este repositorio y cómo trabajar desde GitHub
 
-Este repo privado (`el repositorio privado`) guarda el
+Este repositorio guarda el
 **código del bot** completo: `main.py`, `bot/`, `tests/`, `config.json`,
 `fuentes-informacion.md` y la documentación del panel en `panel/`.
 
@@ -28,7 +28,7 @@ Este repo privado (`el repositorio privado`) guarda el
 
 # Bot de análisis deportivo — prototipo de solo alertas
 
-Sistema para el usuario: vigila cuotas de las **cinco grandes ligas de fútbol**
+Sistema para el usuario: vigila cuotas de las **cinco grandes ligas y UEFA (Champions, Europa y Conference)**
 (LaLiga, Premier League, Bundesliga, Serie A y Ligue 1) y la **NBA** en
 **prepartido** (el plan gratuito de OddsPapi no incluye el directo: ver
 «Limitaciones») y avisa cuando una cuota parece tener valor frente a la
@@ -42,7 +42,7 @@ un euro.
 Decisiones vigentes (2026-12-13, actualizadas el 2026-12-16):
 
 - Modo **solo alertas**, a **coste cero**; nunca coloca apuestas.
-- Competiciones: las cinco grandes ligas + NBA.
+- Competiciones: las cinco grandes ligas + Champions/Europa/Conference + NBA.
 - **Prepartido conectado**; el directo era objetivo inicial pero el plan
   gratuito no lo incluye, así que no está cubierto.
 - Casa vigilada: **solo Winamax ES** (decisión del 2026-12-16; DAZN Bet,
@@ -166,7 +166,7 @@ el pegado del token sin una vía nueva; estos pasos quedan como referencia
 histórica de cómo se creó:
 
 1. En Telegram, habla con **@BotFather** y envía `/newbot`. Te pedirá un
-   nombre y un usuario terminado en `bot` (p. ej. `alertas_bot`).
+   nombre y un usuario terminado en `bot` (p. ej. `alertas_yerover_bot`).
 2. BotFather te dará un **token**. Ese token es una contraseña:
    **no lo pegues en el chat** (ni aquí ni en ningún sitio), no va en el
    código ni en `config.json`. Se guardará de forma segura y el programa
@@ -207,7 +207,7 @@ regiones créditos. Ejemplos (`python3 main.py --budget-check`):
   vivo**. La guarda bloquea la ronda si se pasaría del tope.
 
 En la práctica, a coste cero el directo será selectivo: ratos concretos
-y partidos concretos, no las 6 competiciones a la vez todo el día.
+y partidos concretos, no las 9 competiciones a la vez todo el día.
 
 ## Casas .es y cobertura: la parte honesta
 
@@ -306,18 +306,18 @@ este catálogo.
 
 ```bash
 python3 main.py --oddspapi-check  # presupuesto y catálogo/winamax.es
-python3 main.py --scan            # 6 competiciones, ventana 48 h
+python3 main.py --scan            # 9 competiciones, ventana 48 h
 python3 main.py --scan --competition nba --scan-max-fixtures 3
 ```
 
 El escaneo descubre con caché local (`data/cache/oddspapi/catalog.json`,
-TTL 30 días) los tournamentId de las 6 competiciones (LaLiga 8,
+TTL 30 días) los tournamentId de las 9 competiciones (LaLiga 8,
 Premier League 17, Bundesliga 35, Serie A 23, Ligue 1 34, NBA 132) y
 el mapeo de mercados útiles (~1.200 de ~74.000); el catálogo no se
 pide en cada escaneo. Los fixtures se piden **por deporte**
 (`/fixtures?sportId=10/11`, verificado en vivo el 2026-12-13 que
 devuelve `tournamentId` en cada fixture para filtrar localmente las
-6 competiciones): 2 peticiones en vez de 6. La lista de fixtures se
+9 competiciones): 2 peticiones en vez de 6. La lista de fixtures se
 cachea 6 h (`data/cache/oddspapi/fixtures.json`), así que el segundo
 escaneo del día reutiliza la lista y gasta solo en `/odds`.
 Objetivo: **≤6 peticiones por escaneo** (2 fixtures + hasta 4 odds;
@@ -396,7 +396,7 @@ Para analizar partidos como en Props.Cash/Outlier, pero con las
 cuotas reales de Winamax ES:
 
 ```bash
-python3 main.py --estudio                     # próximos 36 h, 6 competiciones
+python3 main.py --estudio                     # próximos 36 h, 9 competiciones
 python3 main.py --estudio --competition nba   # solo NBA
 python3 main.py --estudio --estudio-horas 24 --estudio-max-fixtures 4
 ```
@@ -908,7 +908,7 @@ Es contexto en sombra: no crea alertas ni baja la doble confirmación.
 PitchAPI quedó conectado el 2026-12-16 con clave gratuita vía segura
 `custom.pitchapi` (15.000 peticiones/día verificadas): `bot/pitchapi_shadow.py`
 y `python3 main.py --pitchapi` dejan `data/pitchapi-contexto.json` con
-próximos partidos de las cinco ligas, alineaciones previstas/confirmadas
+próximos partidos de fútbol (cinco ligas y UEFA), alineaciones previstas/confirmadas
 y xG reciente por equipo tiro a tiro, fusionado en
 `data/contexto-fuentes.json` para panel y GitHub Pages. Primera foto:
 37 partidos, 3 alineaciones publicadas y xG de 96 equipos. Sombra

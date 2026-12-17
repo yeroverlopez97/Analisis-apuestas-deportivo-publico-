@@ -21,7 +21,10 @@ _DYNAMIC="/opt/muse/skills/custom-connector-setup/bin"
 # manda el ID, no el nombre).
 LEAGUES={"laliga":("l_0ErfuF","LaLiga"),"premier_league":("l_4WFCIZ","Premier League"),
 "bundesliga":("l_1Isor4","Bundesliga"),"serie_a":("l_0ALvwF","Serie A"),
-"ligue_1":("l_3FJFUl","Ligue 1")}
+"ligue_1":("l_3FJFUl","Ligue 1"),
+"champions_league":("l_0bfbkO","Champions League"),
+"europa_league":("l_38d9HA","Europa League"),
+"conference_league":("l_2WZ2tt","Conference League")}
 LEAGUE_BY_ID={v[0]:(k,v[1]) for k,v in LEAGUES.items()}
 
 class PitchApiError(RuntimeError): pass
@@ -186,7 +189,7 @@ def merge_into_free_context(base,pitch):
 def format_pitchapi_es(context,calls=None):
     cov=context.get("coverage") or {}; quota=context.get("quota") or {}
     q=f"; cuota {quota.get('remaining')}/{quota.get('limit')} hoy" if quota else ""
-    return (f"PitchAPI en sombra: {cov.get('upcoming_matches',0)} partidos de las cinco ligas, "
+    return (f"PitchAPI en sombra: {cov.get('upcoming_matches',0)} partidos de fútbol (cinco ligas y UEFA), "
       f"alineaciones publicadas {cov.get('lineups_published',0)}, xG reciente de "
       f"{cov.get('teams_with_recent_xg',0)} equipos ({cov.get('xg_matches_read',0)} partidos leídos)"
       f"{q}. No crea alertas.")

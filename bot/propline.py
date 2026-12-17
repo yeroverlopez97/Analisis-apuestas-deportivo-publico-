@@ -4,7 +4,7 @@ PropLine (plan gratuito verificado el 2026-12-16: 1.000 peticiones/día,
 clave por vía segura `custom.propline`, header X-API-Key, host
 api.prop-line.com) devuelve en UNA llamada por deporte todos los
 partidos con props NBA (puntos/rebotes/asistencias/triples/PRA) y
-líneas de partido de las cinco grandes ligas, de decenas de casas.
+líneas de partido de las cinco grandes ligas y UEFA, de decenas de casas.
 
 Uso honesto: es una REFERENCIA de mercado para decidir dónde gastar
 las pocas peticiones de OddsPapi confirmando la cuota real de
@@ -61,6 +61,9 @@ SPORT_KEYS = {
     "bundesliga": "soccer_bundesliga",
     "serie_a": "soccer_serie_a",
     "ligue_1": "soccer_ligue_1",
+    "champions_league": "soccer_uefa_champions_league",
+    "europa_league": "soccer_uefa_europa_league",
+    "conference_league": "soccer_uefa_conference_league",
 }
 NBA_PROP_MARKETS = (
     "player_points", "player_rebounds", "player_assists",

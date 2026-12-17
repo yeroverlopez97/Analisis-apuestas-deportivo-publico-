@@ -66,7 +66,7 @@ STAT_DEFS = {
 # y en apuestas MyMatch publicadas por Winamax (2026-12-16):
 # puntos salta de 5 en 5 (4,5/9,5/14,5/19,5/24,5/29,5/34,5) y
 # rebotes/asistencias van 2,5/4,5/6,5/9,5/12,5/14,5 (12,5
-# confirmado por usuario en la app el 2026-12-16). NO hay líneas
+# confirmado por el usuario en la app el 2026-12-16). NO hay líneas
 # intermedias tipo 12,5/16,5 puntos ni 3,5/5,5
 # rebotes en MyMatch: proponerlas era inventar una línea que no se
 # puede buscar. El feed OddsPapi/PropLine no trae el MyMatch de
@@ -222,7 +222,7 @@ def joint_estimate(probs: list[float],
                    haircut_per_leg: float = 0.97) -> dict:
     """Producto + correlación + cuota real estimada tras recorte.
 
-    Recorte calibrado 2026-12-16 con foto real de usuario: 3 patas
+    Recorte calibrado 2026-12-16 con foto real de el usuario: 3 patas
     (Huerter +4,5 pts, Brooks +9,5 pts, Ausar +4,5 reb) con cuota
     justa ~1,52 pagaban 1,39 en Winamax: 1,39/1,52 ~= 0,914 ~=
     0,97**3. Se aplica x0,97 por pata como estimación, con rango.
