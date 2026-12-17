@@ -290,11 +290,20 @@ def pacing_cap(remaining: int, today: date, scans_per_day: int = 2,
     250/mes con 2 escaneos/día da ~4 por escaneo en un mes completo
     (250 / 30 / 2 = 4,16): el objetivo de 6 solo cabe cuando queda
     presupuesto de sobra para los días restantes. Se reparte lo que
-    queda entre los escaneos que faltan del mes (hoy incluido).
+    queda entre los escaneos que faltan del mes (hoy incluido),
+    redondeando al entero más cercano: con suelo, el resto se
+    acumula y los escaneos de 5 quedan para fin de mes, cuando ya
+    no sirven para las alertas de hoy; redondeando, los huecos de
+    5 se reparten por el mes y el total gastado no cambia (el tope
+    se recalcula en cada escaneo sobre lo que quede).
     """
     days_left = calendar.monthrange(today.year, today.month)[1] - today.day + 1
     slots = max(1, days_left * max(1, scans_per_day))
-    return max(0, min(configured_max, remaining // slots))
+    if remaining <= 0:
+        return 0
+    # Redondeo mitad hacia arriba sin flotantes.
+    cap = (2 * remaining + slots) // (2 * slots)
+    return max(0, min(configured_max, remaining, cap))
 
 
 def ev_status(ev: float, threshold: float = 0.03) -> str:
@@ -1527,9 +1536,19 @@ class OddsPapiScanner:
         # Solo sirve si el rango cacheado cubre el pedido.
         if entry.get("from", "9999") > from_date or entry.get("to", "") < to_date:
             return None
-        if competition_ids is not None and set(entry.get("competitions", [])) != set(competition_ids):
-            return None
         items = entry.get("fixtures")
+        if competition_ids is not None:
+            covered = entry.get("competitions")
+            if covered is None:
+                # Caché antigua sin lista de competiciones (anterior a
+                # guardar ese campo): se deduce de los fixtures que
+                # trae. Si cubre lo pedido (p. ej. NBA), reutilizarla
+                # ahorra una petición; si falta alguna competición
+                # nueva, se descarta y se descarga fresca.
+                covered = {f.get("_competition_id") for f in items or []
+                           if isinstance(f, dict)}
+            if set(covered) != set(competition_ids):
+                return None
         return items if isinstance(items, list) else None
 
     def _save_fixtures_cache(self, sport_id, from_date, to_date, items):

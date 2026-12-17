@@ -322,12 +322,34 @@ class TestOddsPapiScan(unittest.TestCase):
         self.assertEqual(client.calls.count("fixtures:11"), 2)
         self.assertEqual(result.requests_used, 2)  # fixtures + odds
 
+    def test_legacy_fixtures_cache_without_competitions_is_reused(self):
+        # Caché antigua sin campo competitions: si los fixtures que
+        # trae cubren lo pedido, no se gasta petición en redescubrir.
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            client = FakeClient()
+            self.make_scanner(tmp, client).scan(competition_ids=["nba"])
+            cache = Path(tmp) / "fixtures.json"
+            data = json.loads(cache.read_text(encoding="utf-8"))
+            for entry in data.values():
+                entry.pop("competitions", None)
+            cache.write_text(json.dumps(data), encoding="utf-8")
+            client.calls.clear()
+            result = self.make_scanner(tmp, client).scan(
+                competition_ids=["nba"])
+        self.assertEqual(client.calls.count("fixtures:11"), 0)
+        self.assertEqual(result.requests_used, 1)  # solo odds
+
     def test_pacing_cap_math(self):
         from datetime import date
         # Mes completo: 250/60 escaneos = 4 por escaneo.
         self.assertEqual(pacing_cap(250, date(2026, 12, 1), 2, 6), 4)
-        # A mitad de mes con presupuesto casi intacto: objetivo 6.
-        self.assertEqual(pacing_cap(219, date(2026, 12, 13), 2, 6), 5)
+        # A mitad de mes con presupuesto casi intacto: 219/38 = 5,76,
+        # redondea a 6 (con suelo los huecos de 6 quedaban al final).
+        self.assertEqual(pacing_cap(219, date(2026, 12, 13), 2, 6), 6)
+        # Caso real 2026-12-17: quedan 138 para 30 huecos = 4,6 -> 5
+        # esta noche, sin gastar más en el total del mes.
+        self.assertEqual(pacing_cap(138, date(2026, 12, 17), 2, 6), 5)
         self.assertEqual(pacing_cap(240, date(2026, 12, 20), 2, 6), 6)
         # Presupuesto justo: degrada; agotado: 0.
         self.assertEqual(pacing_cap(38, date(2026, 12, 13), 2, 6), 1)
