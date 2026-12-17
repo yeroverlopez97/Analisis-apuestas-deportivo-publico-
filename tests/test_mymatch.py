@@ -241,3 +241,35 @@ class MyMatchTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class CrossGameTest(unittest.TestCase):
+    def test_combinada_entre_partidos_y_rachas(self):
+        from bot.mymatch import build_cross_candidates, cross_leg_options
+        cfg = MyMatchConfig()
+        pools = []
+        for gi in range(5):
+            game = {"game_id": str(gi), "start_utc": "2026-12-17T01:00+00:00",
+                    "away": {"team": f"A{gi}", "team_name": f"A{gi}"},
+                    "home": {"team": f"B{gi}", "team_name": f"B{gi}"}}
+            pool = []
+            for pi in range(4):
+                log = _log(points=16, rebounds=6, assists=5)
+                for i, g in enumerate(log):
+                    if i % 3 == 0:
+                        g["player_points"] = 8; g["player_rebounds"] = 2
+                        g["player_assists"] = 2
+                pool.extend(cross_leg_options(
+                    _player(f"P{gi}-{pi}", f"A{gi}", f"p{gi}{pi}"),
+                    log, None, cfg))
+            pools.append((game, pool))
+        cands = build_cross_candidates(pools, cfg)
+        self.assertTrue(cands)
+        cand = cands[0]
+        self.assertEqual(len(cand["legs"]), 4)
+        self.assertEqual(len({l["event"] for l in cand["legs"]}), 4)
+        self.assertGreater(cand["estimated_winamax_odds"], 2.5)
+        self.assertLess(cand["ev_at_estimated_odds"], 0)
+        self.assertIn("no significa valor", cand["value_warning"])
+        for leg in cand["legs"]:
+            self.assertIn("freq5", leg); self.assertIn("freq10", leg)
+            self.assertIn("freq20", leg)

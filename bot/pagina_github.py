@@ -276,6 +276,84 @@ def _tarjeta_mymatch(cand):
             + "</article>")
 
 
+def _tarjeta_cross(cand):
+    patas, copiar_lineas = [], []
+    for leg in cand.get("legs", []):
+        patas.append(
+            f"<div class='pata'><div class='row'><strong>{html.escape(leg['player'])}"
+            f" ({html.escape(leg['team'])})</strong><span class='odds'>{_pct(leg.get('prob'))}</span></div>"
+            f"<div class='muted'>{html.escape(leg.get('event',''))} · {_hora(leg.get('start_time'))}</div>"
+            f"<div><b>{html.escape(leg.get('winamax_line_label',''))}</b></div>"
+            f"<div class='muted'>Racha: {leg['freq5']['hits']}/{leg['freq5']['sample']} (5) · "
+            f"{leg['freq10']['hits']}/{leg['freq10']['sample']} (10) · "
+            f"{leg['freq20']['hits']}/{leg['freq20']['sample']} (20) · "
+            f"últimos 10: {'-'.join(str(v) for v in leg.get('last_values',[]))}</div></div>")
+        copiar_lineas.append(f"- {leg.get('event','')}: {leg['player']} {leg.get('winamax_line_label','')}")
+    ev = cand.get("ev_at_estimated_odds")
+    ev_txt = f"{ev*100:+.1f}%".replace(".", ",") if isinstance(ev,(int,float)) else "—"
+    respaldo = (f"<p><b>Entran todas: {_pct(cand.get('joint_probability'))}</b> "
+                f"(rango {_pct((cand.get('joint_range') or [None,None])[0])}–"
+                f"{_pct((cand.get('joint_range') or [None,None])[1])}). "
+                f"Cuota mínima justa <b>{_num(cand.get('min_fair_odds'))}</b>; "
+                f"estimada Winamax ~{_num(cand.get('estimated_winamax_odds'))}; "
+                f"EV a la estimada <b>{ev_txt}</b>.</p>"
+                f"<p>⚠️ Cuota alta <b>no es valor</b> si la real no alcanza la justa. "
+                f"Pata débil: {html.escape((cand.get('weakest_leg') or {}).get('player',''))}.</p>"
+                + "".join(f"<p class='muted'>Aviso: {html.escape(w)}</p>" for w in cand.get("warnings",[])))
+    copiar = ("Combinada entre partidos\n" + "\n".join(copiar_lineas)
+              + f"\nCuota estimada ~{_num(cand.get('estimated_winamax_odds'))} "
+                f"(justa {_num(cand.get('min_fair_odds'))}; comprobar real)")
+    return (f"<article data-start=\"{html.escape(cand.get('start_time',''))}\" data-vigente=\"1\" class='card'>"
+            f"<div class='row'><strong class='grande'>Combinada entre partidos · 4 patas</strong>"
+            f"<span class='odds'>~{_num(cand.get('estimated_winamax_odds'))} est.</span></div>"
+            f"<div class='muted'>Entran todas: {_pct(cand.get('joint_probability'))} honesto · "
+            f"EV a la estimada {ev_txt} · cuota alta no es valor</div>"
+            + "".join(patas)
+            + _botones_respaldo_copiar(respaldo, copiar, 'Copiar combinada')
+            + "</article>")
+
+
+def _explorador_rachas(datos):
+    rachas = datos.get("streaks", []) if datos else []
+    if not rachas:
+        return "<p class='muted'>Rachas pendientes de generar.</p>"
+    filas = []
+    for r in rachas[:40]:
+        barras = ""
+        for w in (5, 10, 20):
+            f = r[f"freq{w}"]; pct = round((f.get("pct") or 0) * 100)
+            barras += (f"<div class='muted'>Últimos {w}: <b>{f['hits']}/{f['sample']} = {pct}%</b></div>"
+                       f"<div style='background:#333;border-radius:6px;height:10px;margin:2px 0 6px'>"
+                       f"<div style='background:#b6f09c;width:{pct}%;height:10px;border-radius:6px'></div></div>")
+        filas.append(
+            f"<article class='card racha' data-mercado=\"{html.escape(r.get('stat_label',''))}\" "
+            f"data-f5=\"{r['freq5'].get('pct') or 0}\" data-f10=\"{r['freq10'].get('pct') or 0}\" "
+            f"data-f20=\"{r['freq20'].get('pct') or 0}\">"
+            f"<div class='row'><strong>{html.escape(r['player'])} ({html.escape(r['team'])})</strong>"
+            f"<span class='odds'>{r['freq10']['hits']}/{r['freq10']['sample']}</span></div>"
+            f"<div><b>{html.escape(r.get('winamax_line_label',''))}</b> · media 20: {_num(r.get('mean20'))}</div>"
+            f"<div class='muted'>{html.escape(r.get('event',''))} · {_hora(r.get('start_time'))}</div>"
+            + barras
+            + f"<div class='muted'>Últimos 10 valores: {'-'.join(str(v) for v in r.get('last_values',[]))}</div></article>")
+    return ("<h3>🔥 Rachas de jugador · 5 / 10 / 20</h3>"
+            "<p class='llano'>Ejemplo: <b>9/10 = 90%</b> en los últimos 10; contrasta siempre con los 20. "
+            "Toca un botón para ordenar por esa ventana.</p>"
+            "<div class='row' role='group' aria-label='Ventana de racha'>"
+            "<button type='button' class='racha-btn' data-w='5'>Últimos 5</button>"
+            "<button type='button' class='racha-btn' data-w='10'>Últimos 10</button>"
+            "<button type='button' class='racha-btn' data-w='20'>Últimos 20</button></div>"
+            "<label>Mercado <select id='racha-mercado'><option value=''>Todos</option>"
+            "<option>puntos</option><option>rebotes</option><option>asistencias</option></select></label>"
+            "<div id='rachas-lista'>" + "".join(filas) + "</div>"
+            "<script>document.querySelectorAll('.racha-btn').forEach(b=>b.onclick=()=>{"
+            "const w=b.dataset.w,lista=document.getElementById('rachas-lista');"
+            "[...lista.children].sort((a,c)=>c.dataset['f'+w]-a.dataset['f'+w])"
+            ".forEach(x=>lista.appendChild(x));});"
+            "document.getElementById('racha-mercado').onchange=e=>{"
+            "document.querySelectorAll('.racha').forEach(x=>x.style.display="
+            "!e.target.value||x.dataset.mercado===e.target.value?'':'none');};</script>")
+
+
 def _seccion_mymatch(datos, ahora=None):
     ahora = ahora or datetime.now(timezone.utc).astimezone(CANARY)
     """Combinadas MyMatch desde data/mymatch.json (foto, caducidad viva).
@@ -312,6 +390,14 @@ def _seccion_mymatch(datos, ahora=None):
     else:
         out.append("<p class='muted'>Ningún partido dio patas al nivel "
                    "exigido; no se fuerza ninguna combinada.</p>")
+    cross = [_tarjeta_cross(c) for c in datos.get("cross_game_candidates", [])]
+    if cross:
+        out.append("<h3>🎲 Combinadas entre partidos · cuota alta</h3>"
+                   "<p class='llano'>4 patas de partidos distintos, líneas bajas. "
+                   "Cuota estimada alta, conjunta honesta baja: <b>no es valor</b> "
+                   "si Winamax no paga la cuota mínima justa.</p>")
+        out.append(_ver_mas(cross, 1, "Ver más combinadas entre partidos"))
+    out.append(_explorador_rachas(datos))
     sin = datos.get("games_without_candidate", [])
     if sin:
         out.append(f"<details class='vermas'><summary>Sin candidata ({len(sin)})</summary>"
