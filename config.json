@@ -374,6 +374,9 @@
         "catalog_ttl_days": 30,
         "fixtures_cache": "data/cache/oddspapi/fixtures.json",
         "fixtures_cache_ttl_hours": 11,
+        "uefa_reserve_slots": 2,
+        "night_split_state": "data/cache/oddspapi/night-split.json",
+        "night_split_note": "Noches europeas (2026-12-17): la tanda UEFA principal empieza 20:00 hora canaria y el escaneo de noche 21:15 ya no la caza. El tope de noche se parte sin gastar mas: fase uefa 19:15 (--scan --scan-phase uefa --scan-hours 4 --scan-max-fixtures 2) reserva 1-2 huecos solo Champions/Europa/Conference y fase noche 21:15 (--scan-phase noche) gasta el resto descontado segun night-split.json del dia canario. Sin UEFA esa noche, la fase previa no mira odds y la noche conserva casi todo el tope. La tanda temprana 17:45 sigue dependiendo del escaneo de manana/estudio.",
         "note": "Fixtures por deporte (sportId 10/11, verificado en vivo 2026-12-13 que /fixtures devuelve tournamentId para filtrar las 6 competiciones): 2 peticiones por escaneo en vez de 6, y con caché de 11 h y rango fijo de 4 días el escaneo de noche reutiliza la lista y gasta solo en odds. Objetivo <=6 peticiones/escaneo (2 fixtures + hasta 4 odds; con caché, hasta 6 odds). Cálculo honesto: 250/mes a 2 escaneos/día da ~4 peticiones/escaneo en un mes completo (250/30/2=4,16), no 12/día todo el mes; el tope automático reparte el presupuesto restante entre los escaneos que quedan del mes y degrada partidos por escaneo cuando hace falta (p. ej. mes completo: 4/escaneo = 2 fixtures + 2 odds, o 4 odds con caché). --scan-max-requests manual salta el tope automático en --scan.",
         "reference_weights": {
           "pinnacle": 0.7,

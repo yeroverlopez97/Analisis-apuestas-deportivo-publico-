@@ -28,7 +28,7 @@ Este repositorio guarda el
 
 # Bot de análisis deportivo — prototipo de solo alertas
 
-Sistema paral usuario: vigila cuotas de las **cinco grandes ligas y UEFA (Champions, Europa y Conference)**
+Sistema para el usuario: vigila cuotas de las **cinco grandes ligas y UEFA (Champions, Europa y Conference)**
 (LaLiga, Premier League, Bundesliga, Serie A y Ligue 1) y la **NBA** en
 **prepartido** (el plan gratuito de OddsPapi no incluye el directo: ver
 «Limitaciones») y avisa cuando una cuota parece tener valor frente a la
@@ -893,6 +893,34 @@ Estructura de empresa por agentes (matemáticas, datos, calidad/erratas y UX, ec
   Puntos/asistencias/PRA siguen a cero evaluadas hasta que la foto
   de cobertura del feed demuestre si Winamax trae líneas activas.
 
+
+## Reparto UEFA/NBA en noches europeas (2026-12-17)
+
+La tanda UEFA principal empieza a las **20:00 hora canaria**
+(21:00 CET) y el escaneo de noche es a las 21:15: ya empezados
+y sin directo en el plan gratuito, los candidatos UEFA quedaban
+en observación sin cuota Winamax confirmada. El tope de noche
+del pacing se parte en dos fases **sin gastar más en total**:
+
+- **Fase UEFA 19:15 canarias**:
+  `python3 main.py --scan --scan-phase uefa --scan-hours 4 --scan-max-fixtures 2`
+  reserva 1-2 huecos del tope de noche (2 si el tope es ≥4) solo
+  para Champions/Europa/Conference de esa tanda, con PropLine
+  preseleccionando dentro de la reserva. Sin UEFA esa noche no
+  mira odds (fixtures sale de la caché de la mañana) y no se
+  repite si ya corrió hoy.
+- **Fase noche 21:15 canarias**:
+  `python3 main.py --scan --scan-phase noche --scan-hours 36 --scan-max-fixtures 4`
+  gasta el resto del mismo tope (NBA y demás) descontando lo ya
+  gastado en la fase UEFA, registrado en
+  `data/cache/oddspapi/night-split.json` por día canario. Si la
+  fase UEFA no corrió, la noche usa su tope normal.
+
+Ejemplo con 138 peticiones restantes (tope de noche 5): UEFA 2 +
+noche 3 = 5, igual que un único escaneo de noche. La tanda
+temprana UEFA (17:45 canarias) sigue dependiendo del escaneo de
+mañana/estudio. Precisión y doble confirmación intactas: la
+reserva solo decide dónde se mira, nunca baja el listón.
 
 ## Fuentes gratuitas de contexto (2026-12-16)
 

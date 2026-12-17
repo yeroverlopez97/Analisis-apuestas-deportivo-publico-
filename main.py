@@ -205,6 +205,10 @@ def _make_scanner(config: dict, conn) -> tuple[OddsPapiScanner, dict]:
         football_model=_football_shadow_model(config),
         recent_fixture_ids=_recent_fixture_ids(conn),
         propline_tracker=_propline_tracker(config),
+        night_split_state_path=BASE / scan_cfg.get(
+            "night_split_state",
+            "data/cache/oddspapi/night-split.json"),
+        uefa_reserve=scan_cfg.get("uefa_reserve_slots", 2),
     )
     return scanner, scan_cfg
 
@@ -373,6 +377,13 @@ def main(argv: list[str] | None = None) -> int:
                         help="maximo de partidos a mirar por escaneo")
     parser.add_argument("--scan-max-requests", type=int, default=None,
                         help="máximo de peticiones OddsPapi por escaneo")
+    parser.add_argument("--scan-phase", choices=["uefa", "noche"],
+                        default=None,
+                        help="reparto noche europea dentro del mismo "
+                             "tope: uefa (~19:15, reserva huecos solo "
+                             "Champions/Europa/Conference antes de la "
+                             "tanda de las 20:00 canarias) o noche "
+                             "(21:15, resto del tope descontado)")
     parser.add_argument("--fuentes-gratis", action="store_true",
                         help="foto de contexto gratuito en sombra "
                              "(ESPN summary, Open-Meteo, OpenFootball, "
@@ -638,6 +649,7 @@ def main(argv: list[str] | None = None) -> int:
             # Tope automatico segun presupuesto/dias salvo peticion
             # manual explicita con --scan-max-requests.
             apply_pacing=args.scan_max_requests is None,
+            phase=args.scan_phase,
         )
         print(f"Escaneo OddsPapi: {result.fixtures_scanned} partidos mirados "
               f"de {result.fixtures_seen} en ventana; "

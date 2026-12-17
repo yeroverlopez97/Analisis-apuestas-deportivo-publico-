@@ -157,6 +157,32 @@ CATALOG_VERSION = 2
 # resto rota por competición. Ver _balanced_fixtures.
 SCAN_IMMINENT_HOURS = 6.0
 SCAN_LAST_CHANCE_HOURS = 14.0
+# Noches europeas (2026-12-17): la tanda UEFA principal empieza a
+# las 20:00 hora canaria (21:00 CET) y el escaneo de noche es a
+# las 21:15, ya empezados y sin directo en el plan gratuito. El
+# tope de noche se parte en dos fases dentro del MISMO pacing:
+# fase «uefa» (~19:15) reserva 1-2 huecos solo para UEFA y fase
+# «noche» (21:15) gasta el resto (NBA y demás) descontando lo ya
+# gastado, registrado en un fichero de estado por día canario.
+UEFA_COMPETITION_IDS = ("champions_league", "europa_league",
+                        "conference_league")
+UEFA_RESERVE_SLOTS = 2
+
+
+def uefa_reserve_slots(night_cap: int,
+                       configured: int = UEFA_RESERVE_SLOTS) -> int:
+    """Huecos del tope de noche reservados a la fase UEFA previa.
+
+    Con tope >=4 se reservan 2 (quedan >=2 para la NBA de noche);
+    con tope 2-3, 1; con tope 1, ese hueco va a UEFA porque es
+    última oportunidad (la NBA de madrugada aún la caza el
+    escaneo de mañana en parte, la UEFA empezada ya no).
+    """
+    if night_cap <= 0:
+        return 0
+    if night_cap >= 4:
+        return min(configured, night_cap - 2)
+    return 1
 
 _STAT_FIELD = {
     "player_points": "points",
@@ -751,6 +777,8 @@ class OddsPapiScanner:
         football_model=None,  # FootballShadowModel o compatible
         recent_fixture_ids: set[str] | None = None,
         propline_tracker=None,  # PropLineTracker o compatible; None = sin rastreo
+        night_split_state_path: str | Path | None = None,
+        uefa_reserve: int = UEFA_RESERVE_SLOTS,
         now: datetime | None = None,
     ) -> None:
         self.client = client
@@ -778,6 +806,11 @@ class OddsPapiScanner:
         self.football_model = football_model
         self.recent_fixture_ids = {str(x) for x in (recent_fixture_ids or set())}
         self.propline_tracker = propline_tracker
+        # Estado del reparto UEFA/NBA junto a la caché de fixtures.
+        self.night_split_state_path = (
+            Path(night_split_state_path) if night_split_state_path
+            else self.fixtures_cache_path.parent / "night-split.json")
+        self.uefa_reserve = uefa_reserve
         self.now = now or datetime.now(timezone.utc)
         self._catalog: dict | None = None
         self._requests = 0
@@ -952,10 +985,52 @@ class OddsPapiScanner:
         names = {c: COMPETITIONS[c]["name"] for c in COMPETITIONS}
         result.notes.extend(format_tracking_notes(report, labels, names))
 
+    # -- reparto UEFA/NBA de noches europeas -------------------------------
+    def _canary_date(self) -> str:
+        try:
+            from zoneinfo import ZoneInfo
+            return self.now.astimezone(
+                ZoneInfo("Atlantic/Canary")).date().isoformat()
+        except Exception:
+            return self.now.date().isoformat()
+
+    def _load_night_split(self) -> dict | None:
+        """Estado de hoy (día canario) o None si no hay fase UEFA."""
+        try:
+            state = json.loads(self.night_split_state_path.read_text(
+                encoding="utf-8"))
+        except (OSError, ValueError, json.JSONDecodeError):
+            return None
+        if not isinstance(state, dict) \
+                or state.get("date") != self._canary_date():
+            return None
+        return state
+
+    def _save_night_split(self, state: dict) -> None:
+        try:
+            self.night_split_state_path.parent.mkdir(
+                parents=True, exist_ok=True)
+            self.night_split_state_path.write_text(
+                json.dumps(state, ensure_ascii=False), encoding="utf-8")
+        except OSError:
+            pass  # sin estado, la fase noche usa su tope normal
+
     # -- escaneo -------------------------------------------------------------
     def scan(self, *, competition_ids: list[str] | None = None,
              window_hours: float = 48, max_fixtures: int = 4,
-             max_requests: int = 6, apply_pacing: bool = True) -> ScanResult:
+             max_requests: int = 6, apply_pacing: bool = True,
+             phase: str | None = None) -> ScanResult:
+        """Escaneo completo o una fase del reparto de noche europea.
+
+        phase="uefa": solo Champions/Europa/Conference que empiezan
+        en la ventana (la tanda de las 20:00 canarias), con los
+        huecos reservados del tope de noche. phase="noche": el
+        escaneo de las 21:15 con el tope de noche ya descontado de
+        lo gastado en la fase UEFA de hoy y sin recomprar esos
+        partidos. Sin phase, comportamiento de siempre. El total
+        uefa+noche nunca supera el tope que daría el pacing a un
+        único escaneo de noche.
+        """
         result = ScanResult()
         budget = self.client.budget
         result.budget_before = budget.used_this_month() if budget else 0
@@ -973,8 +1048,37 @@ class OddsPapiScanner:
                     f"escaneo (quedan {remaining}/{result.budget_limit} "
                     f"para el resto del mes a {self.scans_per_day} "
                     "escaneos/día); se miran menos partidos.")
+        # Reparto noche europea: el pacing de arriba da el tope de
+        # la noche entera; cada fase se queda solo su parte.
+        night_cap = effective
+        split_state = self._load_night_split() if phase else None
+        if phase == "uefa" and split_state \
+                and split_state.get("uefa_done"):
+            result.notes.append(
+                "Fase UEFA de hoy ya ejecutada ("
+                f"{split_state.get('uefa_used', 0)} peticiones); "
+                "no se repite ni se gasta de nuevo.")
+            result.effective_max_requests = 0
+            result.budget_after = result.budget_before
+            return result
+        if phase == "uefa":
+            competition_ids = list(UEFA_COMPETITION_IDS)
+            effective = uefa_reserve_slots(night_cap, self.uefa_reserve)
+            result.notes.append(
+                f"Reparto noche europea: fase UEFA reserva {effective} "
+                f"de {night_cap} peticiones del tope de noche; el "
+                "resto queda para la fase noche de las 21:15.")
+        elif phase == "noche" and split_state:
+            uefa_used = int(split_state.get("uefa_used") or 0)
+            stored_cap = int(split_state.get("night_cap") or night_cap)
+            effective = min(effective, max(0, stored_cap - uefa_used))
+            result.notes.append(
+                f"Reparto noche europea: la fase UEFA gastó "
+                f"{uefa_used} de {stored_cap} peticiones del tope de "
+                f"noche; esta fase dispone de {effective}.")
         result.effective_max_requests = effective
         self._max_requests = effective
+        chosen: list[dict] = []
         try:
             if effective <= 0:
                 raise OddsPapiBudgetExceeded(
@@ -1013,6 +1117,20 @@ class OddsPapiScanner:
             result.notes.append(str(exc))
         except OddsPapiError as exc:
             result.notes.append(f"Escaneo interrumpido: {exc}")
+        if phase == "uefa":
+            if not result.fixtures_seen:
+                result.notes.append(
+                    "Sin partidos UEFA en la ventana de esta noche; "
+                    "la fase noche conserva el resto del tope.")
+            self._save_night_split({
+                "date": self._canary_date(),
+                "night_cap": night_cap,
+                "uefa_used": self._requests,
+                "uefa_fixtures_seen": result.fixtures_seen,
+                "uefa_fixture_ids": [str(f.get("fixtureId"))
+                                     for f in chosen],
+                "uefa_done": True,
+            })
         # Combinadas dobles desde las selecciones ya calculadas: cero
         # peticiones extra. Solo la mejor, y solo si supera el mismo
         # umbral que el resto, entra como alerta (una por escaneo
@@ -1516,7 +1634,9 @@ class OddsPapiScanner:
             item = dict(item)
             item["_competition_id"] = comp_id
             items.append(item)
-        self._save_fixtures_cache(sport_id, from_date, to_date, items)
+        self._save_fixtures_cache(
+            sport_id, from_date, to_date, items,
+            competition_ids=set(tournament_to_comp.values()))
         return items
 
     def _load_fixtures_cache(self, sport_id, from_date, to_date, competition_ids=None):
@@ -1547,11 +1667,15 @@ class OddsPapiScanner:
                 # nueva, se descarta y se descarga fresca.
                 covered = {f.get("_competition_id") for f in items or []
                            if isinstance(f, dict)}
-            if set(covered) != set(competition_ids):
+            # Vale si cubre lo pedido aunque traiga más (p. ej. la
+            # caché de la mañana sirve a la fase UEFA, que pide
+            # solo tres competiciones: no gastar en redescubrir).
+            if not set(competition_ids) <= set(covered):
                 return None
         return items if isinstance(items, list) else None
 
-    def _save_fixtures_cache(self, sport_id, from_date, to_date, items):
+    def _save_fixtures_cache(self, sport_id, from_date, to_date, items,
+                             competition_ids=None):
         try:
             try:
                 data = json.loads(
@@ -1563,7 +1687,10 @@ class OddsPapiScanner:
             data[str(sport_id)] = {
                 "fetched_at": self.now.isoformat(timespec="seconds"),
                 "from": from_date, "to": to_date, "fixtures": items,
-                "competitions": sorted({f.get("_competition_id") for f in items} | {c for c, v in COMPETITIONS.items() if v["sport_id"] == sport_id}),
+                # Solo lo pedido de verdad: una foto solo-UEFA no
+                # debe hacerse pasar por cobertura de todo el fútbol.
+                "competitions": sorted(competition_ids or {
+                    f.get("_competition_id") for f in items}),
             }
             self.fixtures_cache_path.parent.mkdir(parents=True, exist_ok=True)
             self.fixtures_cache_path.write_text(
