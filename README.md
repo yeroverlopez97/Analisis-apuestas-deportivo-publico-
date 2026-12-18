@@ -390,6 +390,27 @@ OddsPapi. Prueba real 2026-12-16: 6 llamadas PropLine rastrearon
 los 13 partidos NBA de la madrugada (antes se miraban 3-4 con
 OddsPapi) más el fútbol en ventana de 48 h; gasto OddsPapi cero.
 
+### Confirmación externa en sombra y cobertura declarada (2026-12-18)
+
+La doble confirmación de props (modelo + frecuencia) sale del mismo
+gamelog, así que el consenso PropLine del **mismo payload ya
+rastreado (cero llamadas extra: consenso two-way de-vig de todas
+las líneas en `consensus_reference` y milestones N+) clasifica cada
+prop evaluada **en sombra** (`bot/shadow_confirmation.py`): veredicto
+confirma / no confirma / contradice / sin referencia, EV externo
+conservador contra la cuota real de Winamax ES y estado hipotético
+si la confirmación externa fuera obligatoria. Nunca cambia el
+estado real ni promueve una «cerca» a alerta; una «cerca» bloqueada
+solo por el techo de EV con respaldo externo queda como candidata a
+revisión en sombra. Casos marcados de confirmación obligatoria en
+estudio: EV conservador >+12 % y under 0,5 triples. El mismo módulo
+da señales de equipo con frecuencia 5/10/20, probabilidad suavizada
+y cuota mínima justa/objetivo (contexto para comprobar en Winamax,
+no alerta). La auditoría de calibración declara siempre las 8
+competiciones de fútbol, las 5 props NBA y las familias de partido
+también a cero (ciego/no mirado visible, no ausente) y calibra por
+mercado y lado (over/under) y por deporte+familia.
+
 ### Modo estudio (`--estudio`)
 
 Para analizar partidos como en Props.Cash/Outlier, pero con las
@@ -860,7 +881,7 @@ si fueran de Winamax.
 
 ## Departamentos
 
-Estructura de empresa por agentes (matemáticas, datos, calidad/erratas y UX, económico, riesgo, producto y operaciones): ver `docs/departamentos.md`. Guardarraíles de coste/bankroll (en unidades, sin cantidades personales), KPIs y checklist semanal: ver `docs/operaciones-calidad.md`.
+Estructura de empresa por agentes, 9 departamentos tras la auditoría 2026-12-18 (matemáticas, datos, calidad/erratas y UX, económico, riesgo, producto, operaciones y los nuevos detección/cobertura y calibración/CLV/registro): ver `docs/departamentos.md` y `docs/departamentos-auditoria-2026-12-18.md`. Fuentes gratuitas nuevas en sombra: `docs/fuentes-nuevas-2026-12-18.md`. La página de GitHub Pages incluye la sección Departamentos y el radar de los 5 mercados NBA (puntos, rebotes, asistencias, triples y puntos+rebotes+asistencias). Guardarraíles de coste/bankroll (en unidades, sin cantidades personales), KPIs y checklist semanal: ver `docs/operaciones-calidad.md`.
 
 ## Cobertura y picks (mejora 2026-12-16 noche)
 

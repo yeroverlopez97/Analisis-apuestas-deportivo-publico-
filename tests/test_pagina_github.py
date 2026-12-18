@@ -1,6 +1,6 @@
 import tempfile, unittest
 from pathlib import Path
-from bot.pagina_github import generar
+from bot.pagina_github import _pick_ya_jugado, generar
 
 
 class PaginaGithubTest(unittest.TestCase):
@@ -79,6 +79,31 @@ class PaginaGithubTest(unittest.TestCase):
         # Con más de 8 rachas se pliegan; con pocas no hace falta botón.
         self.assertTrue("Ver más rachas" in html or html.count("card racha") <= 8)
         self.assertIn("Qué significa alerta / observación / sin valor", html)
+
+    def test_pick_estudio_ya_jugado_no_sale_como_alerta(self):
+        # Regresión 2026-12-18: al regenerar por la mañana, las
+        # alertas del estudio de ayer ya jugadas seguían como
+        # «ALERTA» apostable en Picks.
+        alertas = [{"player": "Joel Embiid",
+                    "outcome": "Menos de 0,5 triples",
+                    "vigencia": "cerrada"},
+                   {"player": "Otro", "outcome": "Más de 1,5 goles",
+                    "vigencia": "vigente"}]
+        self.assertTrue(_pick_ya_jugado(
+            "Joel Embiid", "Menos de 0,5 triples", alertas))
+        self.assertFalse(_pick_ya_jugado(
+            "Otro", "Más de 1,5 goles", alertas))
+        self.assertFalse(_pick_ya_jugado("Nadie", "X", alertas))
+
+    def test_departamentos_y_radar_cinco_mercados(self):
+        with tempfile.TemporaryDirectory() as d:
+            html = Path(generar(d)).read_text(encoding="utf-8")
+        self.assertIn('id="departamentos"', html)
+        for texto in ("9 departamentos", "Detección y cobertura",
+                      "Calibración, CLV y registro",
+                      "confirmación externa", "valor sigue sin estar",
+                      "5 mercados NBA", "puntos+rebotes+asistencias"):
+            self.assertIn(texto, html)
 
     def test_sin_datos_sensibles_en_publico(self):
         with tempfile.TemporaryDirectory() as d:

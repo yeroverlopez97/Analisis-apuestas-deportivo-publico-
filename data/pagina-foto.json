@@ -1,1 +1,540 @@
-{"as_of":"2026-12-16T19:46:51+00:00","consult":[{"a":"Destacado: menos de 3,5 goles en 16 de los últimos 20 entre ambos (80%, cuota de referencia 1,25) y Espanyol ganó 3 de 4 cara a cara en tres temporadas. Ojo: el estudio del bot marcó sin valor sus mercados Winamax de ese partido; la frecuencia sola no es valor.","q":"Espanyol vs Celta (LaLiga)"}],"consult_note":"Foto del Consultorio y Preguntar: en esta página estática no se puede preguntar en vivo; las consultas nuevas se hacen en el panel de Muse y salen aquí al refrescar la foto tras cada escaneo.","games":[{"league":"NBA","match":"Boston Celtics vs Washington Wizards","starts":"jue 17/12 00:00"},{"league":"NBA","match":"Charlotte Hornets vs LA Clippers","starts":"jue 17/12 00:00"},{"league":"NBA","match":"Detroit Pistons vs Phoenix Suns","starts":"jue 17/12 00:00"},{"league":"NBA","match":"Indiana Pacers vs Golden State Warriors","starts":"jue 17/12 00:00"},{"league":"NBA","match":"Orlando Magic vs Cleveland Cavaliers","starts":"jue 17/12 00:00"},{"league":"NBA","match":"Brooklyn Nets vs Dallas Mavericks","starts":"jue 17/12 00:30"},{"league":"NBA","match":"Toronto Raptors vs San Antonio Spurs","starts":"jue 17/12 00:30"},{"league":"NBA","match":"Chicago Bulls vs Utah Jazz","starts":"jue 17/12 01:00"},{"league":"NBA","match":"Memphis Grizzlies vs Miami Heat","starts":"jue 17/12 01:00"},{"league":"NBA","match":"New Orleans Pelicans vs New York Knicks","starts":"jue 17/12 01:00"},{"league":"NBA","match":"Oklahoma City Thunder vs Sacramento Kings","starts":"jue 17/12 01:00"},{"league":"NBA","match":"Houston Rockets vs Milwaukee Bucks","starts":"jue 17/12 01:30"},{"league":"NBA","match":"Minnesota Timberwolves vs Los Angeles Lakers","starts":"jue 17/12 02:30"}],"games_note":"Partidos de hoy y esta madrugada en hora canaria. Sin partidos de las cinco grandes ligas en esta ventana según ESPN.","injuries":[{"doubt":0,"missing_minutes":78.4,"missing_points":42.4,"next":"vs Phoenix Suns · jue 17/12 00:00","out":5,"players":"Cade Cunningham, Paul Reed, Javonte Green, Jalen Duren, Taurean Prince","team":"Detroit Pistons"},{"doubt":2,"missing_minutes":70.7,"missing_points":30.9,"next":"en Houston Rockets · jue 17/12 01:30","out":3,"players":"Jaime Jaquez Jr., Kasparas Jakucionis, Myles Turner; en duda Kyle Kuzma, Nate Ament","team":"Milwaukee Bucks"},{"doubt":0,"missing_minutes":35.6,"missing_points":24.7,"next":"vs Cleveland Cavaliers · jue 17/12 00:00","out":5,"players":"Franz Wagner, Paolo Banchero, Jonathan Isaac, Noah Penda, Izaiyah Nelson","team":"Orlando Magic"},{"doubt":1,"missing_minutes":29.2,"missing_points":21.9,"next":"vs Miami Heat · jue 17/12 01:00","out":5,"players":"Ty Jerome y otros 4 fuera; en duda Lawson Lovering","team":"Memphis Grizzlies"},{"doubt":2,"missing_minutes":52.9,"missing_points":21.0,"next":"en Toronto Raptors · jue 17/12 00:30","out":3,"players":"De'Aaron Fox, Keldon Johnson, Jayden Quaintance; en duda Dylan Harper, Luke Kornet","team":"San Antonio Spurs"},{"doubt":1,"missing_minutes":0,"missing_points":0,"next":"vs Sacramento Kings · jue 17/12 01:00","out":4,"players":"Chet Holmgren, Jalen Williams, Cason Wallace, Thomas Sorber; en duda Isaiah Hartenstein","team":"Oklahoma City Thunder"}],"player_signals":[{"direction":"más de","hits":19,"last":[26,23,27,15,35,26,26,23,28,25],"line":20.5,"next":"vs Cleveland Cavaliers · jue 17/12 00:00","pct":95,"player":"Desmond Bane","sample":20,"stat":"puntos+rebotes+asistencias","team":"ORL"},{"direction":"más de","hits":19,"last":[42,51,50,40,39,43,48,41,36,37],"line":32.5,"next":"vs Sacramento Kings · jue 17/12 01:00","pct":95,"player":"Shai Gilgeous-Alexander","sample":20,"stat":"puntos+rebotes+asistencias","team":"OKC"},{"direction":"más de","hits":19,"last":[39,50,50,48,49,41,45,32,47,51],"line":36.5,"next":"en Memphis Grizzlies · jue 17/12 01:00","pct":95,"player":"Giannis Antetokounmpo","sample":20,"stat":"puntos+rebotes+asistencias","team":"MIA"},{"direction":"más de","hits":18,"last":[10,6,9,7,7,11,6,10,18,6],"line":5.5,"next":"vs Washington Wizards · jue 17/12 00:00","pct":90,"player":"Jayson Tatum","sample":20,"stat":"rebotes","team":"BOS"},{"direction":"más de","hits":18,"last":[43,55,34,37,39,35,39,46,39,53],"line":32.5,"next":"vs Washington Wizards · jue 17/12 00:00","pct":90,"player":"Jayson Tatum","sample":20,"stat":"puntos+rebotes+asistencias","team":"BOS"},{"direction":"más de","hits":18,"last":[15,49,35,45,32,38,37,55,42,37],"line":31.5,"next":"vs Milwaukee Bucks · jue 17/12 01:30","pct":90,"player":"Alperen Sengun","sample":20,"stat":"puntos+rebotes+asistencias","team":"HOU"},{"direction":"más de","hits":18,"last":[38,48,29,33,42,43,35,49,31,32],"line":30.5,"next":"en New Orleans Pelicans · jue 17/12 01:00","pct":90,"player":"Karl-Anthony Towns","sample":20,"stat":"puntos+rebotes+asistencias","team":"NY"},{"direction":"menos de","hits":18,"last":[2,8,4,9,8,7,8,7,7,7],"line":8.5,"next":"en Charlotte Hornets · jue 17/12 00:00","pct":90,"player":"Darius Garland","sample":20,"stat":"asistencias","team":"LAC"},{"direction":"más de","hits":17,"last":[36,30,38,25,27,42,32,28,23,23],"line":22.5,"next":"en Boston Celtics · jue 17/12 00:00","pct":85,"player":"AJ Dybantsa","sample":20,"stat":"puntos+rebotes+asistencias","team":"WSH"},{"direction":"más de","hits":17,"last":[32,35,29,37,51,28,41,42,29,32],"line":25.5,"next":"vs New York Knicks · jue 17/12 01:00","pct":85,"player":"Zion Williamson","sample":20,"stat":"puntos+rebotes+asistencias","team":"NO"}],"players":[{"assists":7.9,"minutes":36.5,"name":"Luka Doncic","points":35.9,"rebounds":6.8,"team":"LAL","threes":4.6},{"assists":3.2,"minutes":31.6,"name":"Victor Wembanyama","points":32.4,"rebounds":12.4,"team":"SA","threes":2.2},{"assists":5.2,"minutes":34.4,"name":"Shai Gilgeous-Alexander","points":31.3,"rebounds":4.2,"team":"OKC","threes":2.3},{"assists":5.7,"minutes":35.4,"name":"Scottie Barnes","points":28.7,"rebounds":6.9,"team":"TOR","threes":0.9},{"assists":5.4,"minutes":32.2,"name":"Giannis Antetokounmpo","points":27.9,"rebounds":12.7,"team":"MIA","threes":0.5},{"assists":6.9,"minutes":35.0,"name":"Jayson Tatum","points":26.7,"rebounds":7.2,"team":"BOS","threes":2.9},{"assists":7.2,"minutes":34.6,"name":"Cooper Flagg","points":25.7,"rebounds":6.6,"team":"DAL","threes":1.5},{"assists":5.1,"minutes":36.1,"name":"Jamal Murray","points":25.6,"rebounds":4.3,"team":"DEN","threes":3.1},{"assists":6.8,"minutes":37.0,"name":"Darius Acuff Jr.","points":25.5,"rebounds":3.7,"team":"SAC","threes":3.1},{"assists":5.2,"minutes":33.9,"name":"Donovan Mitchell","points":25.5,"rebounds":4.5,"team":"CLE","threes":2.6},{"assists":5.9,"minutes":35.1,"name":"Jalen Brunson","points":25.3,"rebounds":3.0,"team":"NY","threes":2.5},{"assists":4.9,"minutes":36.1,"name":"Austin Reaves","points":24.8,"rebounds":3.7,"team":"LAL","threes":2.3},{"assists":5.0,"minutes":35.0,"name":"Devin Booker","points":24.8,"rebounds":2.6,"team":"PHX","threes":2.0},{"assists":7.7,"minutes":35.6,"name":"Franz Wagner","points":24.7,"rebounds":6.7,"team":"ORL","threes":1.1},{"assists":2.5,"minutes":34.4,"name":"Anthony Davis","points":24.5,"rebounds":10.9,"team":"WSH","threes":0.6},{"assists":5.3,"minutes":35.1,"name":"Tyrese Maxey","points":24.3,"rebounds":3.3,"team":"PHI","threes":2.0}],"questions":[{"a":"Luka Doncic superó 27,5 puntos en 16 de sus últimos 20 partidos (80,0%), media de temporada 35,9. Contra Minnesota: 2 de 5 en tres temporadas, media 27,8.","q":"Doncic 27,5"},{"a":"Alperen Sengun superó 39,5 PRA en 8 de sus últimos 20 (40,0%), media 39,0. Contra Chicago: 4 de 4, media 45,3.","q":"Alperen según puntos+rebotes+asistencias"},{"a":"Julius Randle superó 14,5 puntos en 19 de sus últimos 20 (95,0%), media 22,4. Contra Boston: 4 de 5, media 19,8.","q":"Julius Randle 14,5 puntos"}],"signals_note":"Señales de hoy y esta madrugada. Fútbol: sin futbolistas ni equipos en ventana hoy; lesiones solo NBA (la fuente gratuita no publica las de fútbol). Una señal no es una alerta: alerta solo con doble confirmación y cuota Winamax.","source":"Panel QUILLO LAB (acciones getSignals/getBoard/getPlayers/getQuestions/getConsultHistory, datos ESPN)","team_signals":[{"detail":"Últimos 10: 105,7 a favor y 111,2 en contra; racha de 4 derrotas.","hits":9,"metric":"Perdió","next":"en Charlotte Hornets · jue 17/12 00:00","pct":90,"sample":10,"team":"LA Clippers"},{"detail":"Últimos 10: 112,3 a favor y 102,1 en contra; racha de 7 victorias.","hits":8,"metric":"Ganó","next":"vs Washington Wizards · jue 17/12 00:00","pct":80,"sample":10,"team":"Boston Celtics"},{"detail":"Últimos 10: 105,1 a favor y 102,7 en contra.","hits":8,"metric":"Menos de 215 puntos en el partido","next":"vs Phoenix Suns · jue 17/12 00:00","pct":80,"sample":10,"team":"Detroit Pistons"},{"detail":"Últimos 10: 116,7 a favor y 111,4 en contra.","hits":8,"metric":"Ganó","next":"en Memphis Grizzlies · jue 17/12 01:00","pct":80,"sample":10,"team":"Miami Heat"},{"detail":"Últimos 10: 117,8 a favor y 110,7 en contra.","hits":8,"metric":"Ganó","next":"vs Los Angeles Lakers · jue 17/12 02:30","pct":80,"sample":10,"team":"Minnesota Timberwolves"}]}
+{
+ "as_of": "2026-12-18T11:08:55+00:00",
+ "source": "Foto del escaneo de mañana 18/12/2026 desde las acciones del panel QUILLO LAB; solo hoy y esta madrugada.",
+ "games": [
+  {
+   "league": "Serie A",
+   "match": "Frosinone vs Lazio",
+   "starts": "18/12 17:30"
+  },
+  {
+   "league": "Bundesliga",
+   "match": "Bayern Munich vs Werder Bremen",
+   "starts": "18/12 19:30"
+  },
+  {
+   "league": "Serie A",
+   "match": "Lecce vs Internazionale",
+   "starts": "18/12 19:45"
+  },
+  {
+   "league": "NBA",
+   "match": "Oklahoma City Thunder @ Charlotte Hornets",
+   "starts": "19/12 00:00"
+  },
+  {
+   "league": "NBA",
+   "match": "New York Knicks @ Washington Wizards",
+   "starts": "19/12 00:00"
+  },
+  {
+   "league": "NBA",
+   "match": "Golden State Warriors @ Toronto Raptors",
+   "starts": "19/12 00:00"
+  },
+  {
+   "league": "NBA",
+   "match": "Utah Jazz @ Boston Celtics",
+   "starts": "19/12 00:30"
+  },
+  {
+   "league": "NBA",
+   "match": "Orlando Magic @ Brooklyn Nets",
+   "starts": "19/12 00:30"
+  },
+  {
+   "league": "NBA",
+   "match": "Cleveland Cavaliers @ Detroit Pistons",
+   "starts": "19/12 00:30"
+  },
+  {
+   "league": "NBA",
+   "match": "LA Clippers @ Miami Heat",
+   "starts": "19/12 01:00"
+  },
+  {
+   "league": "NBA",
+   "match": "Houston Rockets @ Memphis Grizzlies",
+   "starts": "19/12 01:00"
+  },
+  {
+   "league": "NBA",
+   "match": "Phoenix Suns @ Milwaukee Bucks",
+   "starts": "19/12 01:00"
+  },
+  {
+   "league": "NBA",
+   "match": "Los Angeles Lakers @ Minnesota Timberwolves",
+   "starts": "19/12 01:00"
+  },
+  {
+   "league": "NBA",
+   "match": "Sacramento Kings @ New Orleans Pelicans",
+   "starts": "19/12 01:00"
+  },
+  {
+   "league": "NBA",
+   "match": "Chicago Bulls @ San Antonio Spurs",
+   "starts": "19/12 01:00"
+  }
+ ],
+ "games_note": "Solo partidos de hoy y esta madrugada en hora canaria (3 de fútbol hoy y 12 NBA esta madrugada). El fútbol de mañana por la tarde no entra en esta foto.",
+ "player_signals": [
+  {
+   "player": "Walker Kessler",
+   "team": "LAL",
+   "stat": "puntos+rebotes+asistencias",
+   "direction": "Más de",
+   "line": 20.5,
+   "hits": 20,
+   "sample": 20,
+   "pct": 100,
+   "last": [
+    24,
+    22,
+    27,
+    29,
+    23,
+    21,
+    23,
+    28,
+    22,
+    23
+   ],
+   "next": "@ Minnesota Timberwolves 19/12 01:00"
+  },
+  {
+   "player": "Shai Gilgeous-Alexander",
+   "team": "OKC",
+   "stat": "puntos+rebotes+asistencias",
+   "direction": "Más de",
+   "line": 32.5,
+   "hits": 20,
+   "sample": 20,
+   "pct": 100,
+   "last": [
+    51,
+    50,
+    40,
+    39,
+    43,
+    48,
+    41,
+    36,
+    37,
+    37
+   ],
+   "next": "@ Charlotte Hornets 19/12 00:00"
+  },
+  {
+   "player": "Desmond Bane",
+   "team": "ORL",
+   "stat": "puntos+rebotes+asistencias",
+   "direction": "Más de",
+   "line": 20.5,
+   "hits": 19,
+   "sample": 20,
+   "pct": 95,
+   "last": [
+    23,
+    27,
+    15,
+    35,
+    26,
+    26,
+    23,
+    28,
+    25,
+    28
+   ],
+   "next": "@ Brooklyn Nets 19/12 00:30"
+  },
+  {
+   "player": "Shai Gilgeous-Alexander",
+   "team": "OKC",
+   "stat": "puntos",
+   "direction": "Más de",
+   "line": 24.5,
+   "hits": 19,
+   "sample": 20,
+   "pct": 95,
+   "last": [
+    40,
+    38,
+    32,
+    31,
+    31,
+    33,
+    23,
+    25,
+    32,
+    27
+   ],
+   "next": "@ Charlotte Hornets 19/12 00:00"
+  },
+  {
+   "player": "Ayo Dosunmu",
+   "team": "MIN",
+   "stat": "rebotes",
+   "direction": "Menos de",
+   "line": 5.5,
+   "hits": 18,
+   "sample": 20,
+   "pct": 90,
+   "last": [
+    3,
+    4,
+    6,
+    4,
+    2,
+    2,
+    5,
+    2,
+    4,
+    10
+   ],
+   "next": "vs Los Angeles Lakers 19/12 01:00"
+  },
+  {
+   "player": "Jayson Tatum",
+   "team": "BOS",
+   "stat": "rebotes",
+   "direction": "Más de",
+   "line": 5.5,
+   "hits": 18,
+   "sample": 20,
+   "pct": 90,
+   "last": [
+    6,
+    9,
+    7,
+    7,
+    11,
+    6,
+    10,
+    18,
+    6,
+    7
+   ],
+   "next": "vs Utah Jazz 19/12 00:30"
+  },
+  {
+   "player": "Darius Garland",
+   "team": "LAC",
+   "stat": "asistencias",
+   "direction": "Menos de",
+   "line": 8.5,
+   "hits": 18,
+   "sample": 20,
+   "pct": 90,
+   "last": [
+    8,
+    4,
+    9,
+    8,
+    7,
+    8,
+    7,
+    7,
+    7,
+    6
+   ],
+   "next": "@ Miami Heat 19/12 01:00"
+  },
+  {
+   "player": "Walker Kessler",
+   "team": "LAL",
+   "stat": "rebotes",
+   "direction": "Más de",
+   "line": 8.5,
+   "hits": 18,
+   "sample": 20,
+   "pct": 90,
+   "last": [
+    7,
+    12,
+    13,
+    16,
+    12,
+    10,
+    11,
+    12,
+    10,
+    12
+   ],
+   "next": "@ Minnesota Timberwolves 19/12 01:00"
+  },
+  {
+   "player": "Jabari Smith Jr.",
+   "team": "HOU",
+   "stat": "puntos",
+   "direction": "Menos de",
+   "line": 18.5,
+   "hits": 18,
+   "sample": 20,
+   "pct": 90,
+   "last": [
+    13,
+    13,
+    17,
+    18,
+    14,
+    20,
+    17,
+    9,
+    17,
+    14
+   ],
+   "next": "@ Memphis Grizzlies 19/12 01:00"
+  },
+  {
+   "player": "Marcus Thuram",
+   "team": "INT",
+   "stat": "remates a puerta",
+   "direction": "Más de",
+   "line": 0.5,
+   "hits": 12,
+   "sample": 15,
+   "pct": 80,
+   "last": [
+    1,
+    1,
+    4,
+    1,
+    1,
+    1,
+    1,
+    2,
+    1,
+    0
+   ],
+   "next": "@ Lecce 18/12 19:45"
+  }
+ ],
+ "team_signals": [
+  {
+   "team": "Lazio",
+   "metric": "No perdió (Serie A)",
+   "hits": 10,
+   "sample": 10,
+   "pct": 100,
+   "detail": "Últimos 10: 26 goles a favor y 10 en contra. Forma: E V V E V.",
+   "next": "@ Frosinone 18/12 17:30"
+  },
+  {
+   "team": "Internazionale",
+   "metric": "Marcó (Serie A)",
+   "hits": 10,
+   "sample": 10,
+   "pct": 100,
+   "detail": "Últimos 10: 28 goles a favor y 16 en contra. Forma: V E V E E.",
+   "next": "@ Lecce 18/12 19:45"
+  },
+  {
+   "team": "Frosinone",
+   "metric": "Más de 1,5 goles (Serie A)",
+   "hits": 9,
+   "sample": 10,
+   "pct": 90,
+   "detail": "Últimos 10: 26 goles a favor y 22 en contra. Forma: D D V E V.",
+   "next": "vs Lazio 18/12 17:30"
+  },
+  {
+   "team": "Bayern Munich",
+   "metric": "No perdió (Bundesliga)",
+   "hits": 9,
+   "sample": 10,
+   "pct": 90,
+   "detail": "Últimos 10: 25 goles a favor y 11 en contra. Forma: V E E V D.",
+   "next": "vs Werder Bremen 18/12 19:30"
+  },
+  {
+   "team": "LA Clippers",
+   "metric": "Perdió (NBA)",
+   "hits": 9,
+   "sample": 10,
+   "pct": 90,
+   "detail": "Últimos 10: 104,3 puntos a favor y 111,1 en contra; racha de 5 derrotas.",
+   "next": "@ Miami Heat 19/12 01:00"
+  },
+  {
+   "team": "Boston Celtics",
+   "metric": "Ganó (NBA)",
+   "hits": 8,
+   "sample": 10,
+   "pct": 80,
+   "detail": "Últimos 10: 111,1 puntos a favor y 101,9 en contra; racha de 8 victorias.",
+   "next": "vs Utah Jazz 19/12 00:30"
+  }
+ ],
+ "signals_note": "Señales de hoy y esta madrugada (frecuencia en últimos 20 NBA / 15 fútbol, ESPN). Una señal no es una alerta: sin cuota Winamax ES y doble confirmación no se apuesta como alerta. Ojo: en el feed Winamax ES de esta mañana puntos, asistencias y puntos+rebotes+asistencias vinieron sin línea activa; solo rebotes y triples traían líneas.",
+ "injuries": [
+  {
+   "team": "Toronto Raptors",
+   "out": 4,
+   "doubt": 2,
+   "missing_minutes": 58.4,
+   "missing_points": 38.1,
+   "players": "Scottie Barnes, Collin Murray-Boyles, Kawhi Leonard, Trayce Jackson-Davis (fuera); Jamison Battle, Kevin McCullar Jr. (duda)",
+   "next": "vs Golden State Warriors 19/12 00:00"
+  },
+  {
+   "team": "Milwaukee Bucks",
+   "out": 3,
+   "doubt": 2,
+   "missing_minutes": 81.3,
+   "missing_points": 35.4,
+   "players": "Jaime Jaquez Jr., Kyle Kuzma, Myles Turner (fuera); Tyler Herro, Nate Ament (duda)",
+   "next": "vs Phoenix Suns 19/12 01:00"
+  },
+  {
+   "team": "Orlando Magic",
+   "out": 5,
+   "doubt": 0,
+   "missing_minutes": 35.6,
+   "missing_points": 24.7,
+   "players": "Franz Wagner, Izaiyah Nelson, Jonathan Isaac, Noah Penda, Paolo Banchero",
+   "next": "@ Brooklyn Nets 19/12 00:30"
+  },
+  {
+   "team": "Memphis Grizzlies",
+   "out": 5,
+   "doubt": 2,
+   "missing_minutes": 29.2,
+   "missing_points": 21.9,
+   "players": "Ty Jerome, Cameron Boozer, GG Jackson, Karim Lopez, Richie Saunders (fuera); Quinten Post, Lawson Lovering (duda)",
+   "next": "vs Houston Rockets 19/12 01:00"
+  },
+  {
+   "team": "San Antonio Spurs",
+   "out": 3,
+   "doubt": 0,
+   "missing_minutes": 52.9,
+   "missing_points": 21.0,
+   "players": "De'Aaron Fox, Keldon Johnson, Jayden Quaintance",
+   "next": "vs Chicago Bulls 19/12 01:00"
+  },
+  {
+   "team": "Oklahoma City Thunder",
+   "out": 5,
+   "doubt": 0,
+   "missing_minutes": 21.5,
+   "missing_points": 8.9,
+   "players": "Alex Caruso, Cason Wallace, Chet Holmgren, Jalen Williams, Thomas Sorber",
+   "next": "@ Charlotte Hornets 19/12 00:00"
+  }
+ ],
+ "players": [
+  {
+   "name": "Shai Gilgeous-Alexander",
+   "team": "OKC",
+   "points": 31.2,
+   "rebounds": 4.2,
+   "assists": 5.2,
+   "threes": 2.3,
+   "minutes": 34.2
+  },
+  {
+   "name": "Giannis Antetokounmpo",
+   "team": "MIA",
+   "points": 27.2,
+   "rebounds": 13.0,
+   "assists": 5.3,
+   "threes": 0.5,
+   "minutes": 32.3
+  },
+  {
+   "name": "Jayson Tatum",
+   "team": "BOS",
+   "points": 27.1,
+   "rebounds": 7.2,
+   "assists": 6.8,
+   "threes": 3.0,
+   "minutes": 35.2
+  },
+  {
+   "name": "Donovan Mitchell",
+   "team": "CLE",
+   "points": 25.2,
+   "rebounds": 4.5,
+   "assists": 5.3,
+   "threes": 2.6,
+   "minutes": 33.9
+  },
+  {
+   "name": "Austin Reaves",
+   "team": "LAL",
+   "points": 25.4,
+   "rebounds": 4.1,
+   "assists": 4.9,
+   "threes": 2.4,
+   "minutes": 36.2
+  },
+  {
+   "name": "Julius Randle",
+   "team": "BKN",
+   "points": 22.9,
+   "rebounds": 6.2,
+   "assists": 4.3,
+   "threes": 1.7,
+   "minutes": 34.0
+  },
+  {
+   "name": "Karl-Anthony Towns",
+   "team": "NY",
+   "points": 21.2,
+   "rebounds": 13.1,
+   "assists": 4.0,
+   "threes": 1.8,
+   "minutes": 32.7
+  },
+  {
+   "name": "Darius Garland",
+   "team": "LAC",
+   "points": 19.7,
+   "rebounds": 2.1,
+   "assists": 6.7,
+   "threes": 2.4,
+   "minutes": 32.2
+  },
+  {
+   "name": "Desmond Bane",
+   "team": "ORL",
+   "points": 18.9,
+   "rebounds": 3.6,
+   "assists": 3.0,
+   "threes": 4.3,
+   "minutes": 34.1
+  },
+  {
+   "name": "Walker Kessler",
+   "team": "LAL",
+   "points": 12.6,
+   "rebounds": 11.2,
+   "assists": 2.1,
+   "threes": 0.0,
+   "minutes": 32.0
+  }
+ ],
+ "questions": [
+  {
+   "q": "Doncic 27,5",
+   "a": "Superó 27,5 puntos en 16 de sus últimos 20 (80,0%), media de temporada 35,9. Sin cuota no hay contraste de valor."
+  },
+  {
+   "q": "Doncic 30 p",
+   "a": "Superó 30,0 puntos en 14 de sus últimos 20 (70,0%), media de temporada 35,9."
+  },
+  {
+   "q": "Alperen Sengun puntos+rebotes+asistencias",
+   "a": "Superó 39,5 en 8 de sus últimos 20 (40,0%), media 39,0; línea de referencia, no de Winamax."
+  }
+ ],
+ "consult": [
+  {
+   "q": "Espanyol vs Celta",
+   "a": "Consulta del 14/12: menos de 3,5 goles salió en 16 de los últimos 20 partidos entre ambos (80%); las selecciones del estudio salían sin valor a las cuotas de entonces. Es historial, no pick de hoy."
+  }
+ ],
+ "consult_note": "Consultorio y Preguntar en vivo están en el panel QUILLO LAB; aquí va la última foto guardada. Sin inventar cuotas: la referencia histórica no es una cuota apostable."
+}

@@ -215,6 +215,47 @@ def health_report(base: Path, conn, monthly_limit: int = 250,
                     + ", ".join(sorted(missing_sources)))
         except Exception as exc:
             warnings.append(f"contexto de fuentes no comprobable: {exc}")
+    # Fuentes nuevas en sombra (LUMA/beyondELO, 2026-12-18): foto
+    # diaria; si falta o está vieja se avisa, nunca bloquea alertas.
+    # beyondELO sin clave es estado esperado, no aviso.
+    extra_path = base / "data" / "fuentes-nuevas-sombra.json"
+    if not extra_path.exists():
+        warnings.append(
+            "sin foto de fuentes nuevas en sombra: ejecutar "
+            "python3 -m bot.extra_sources_shadow")
+        checks["fuentes_nuevas_edad_horas"] = None
+    else:
+        try:
+            extra = _load(extra_path)
+            generated = datetime.fromisoformat(
+                str(extra.get("generated_at")).replace("Z", "+00:00"))
+            if generated.tzinfo is None:
+                generated = generated.replace(tzinfo=timezone.utc)
+            age = (now - generated).total_seconds() / 3600
+            checks["fuentes_nuevas_edad_horas"] = round(age, 1)
+            luma = extra.get("nba_luma") or {}
+            checks["luma_jugadores"] = (
+                (luma.get("loki_players") or 0)
+                + (luma.get("arc_players") or 0))
+            checks["beyondelo_estado"] = (
+                "ok" if (extra.get("football_beyondelo") or {}).get("ok")
+                else (extra.get("football_beyondelo") or {}).get(
+                    "status", "error"))
+            if age > 36:
+                warnings.append(
+                    f"foto de fuentes nuevas vieja ({age:.0f} h)")
+            if not luma.get("ok"):
+                warnings.append(
+                    "LUMA NBA sin datos en la última foto de fuentes "
+                    "nuevas (sombra; el resto sigue)")
+            names = {x.get("id") for x in extra.get("sources") or []}
+            missing_extra = {"luma_arc_loki", "beyondelo"} - names
+            if missing_extra:
+                warnings.append(
+                    "foto de fuentes nuevas incompleta, faltan: "
+                    + ", ".join(sorted(missing_extra)))
+        except Exception as exc:
+            warnings.append(f"fuentes nuevas no comprobables: {exc}")
     # Cachés/coste fijo del próximo escaneo: una ruta mal escrita o
     # un catálogo incompatible pueden comerse el pacing sin mirar
     # partidos (fallo real 2026-12-16). Sin red.
@@ -333,6 +374,12 @@ def format_health_es(report: dict) -> str:
             f"{c.get('contexto_fuentes_edad_horas')} h · "
             f"{c.get('contexto_partidos')} partidos con contexto "
             "(sombra, no crea alertas)")
+    if c.get("fuentes_nuevas_edad_horas") is not None:
+        lines.append(
+            f"Fuentes nuevas sombra: foto hace "
+            f"{c.get('fuentes_nuevas_edad_horas')} h · LUMA "
+            f"{c.get('luma_jugadores')} filas jugador · beyondELO "
+            f"{c.get('beyondelo_estado')} (no crea alertas)")
     if c.get("alertas_edad_horas") is not None or \
             c.get("rendimiento_edad_horas") is not None:
         lines.append(

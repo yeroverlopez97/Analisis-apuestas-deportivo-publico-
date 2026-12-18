@@ -33,6 +33,8 @@ from bot.health import format_health_es, health_report
 from bot.hit_rate import STAT_ALIASES, hit_rate as compute_hit_rate
 from bot.mymatch import (MyMatchConfig, export_mymatch, format_mymatch_es,
                          generate as generate_mymatch)
+from bot.extra_sources_shadow import (format_extra_sources_es,
+                                      refresh_extra_sources_if_stale)
 from bot.oddspapi import OddsPapiBudget, OddsPapiClient, OddsPapiError
 from bot.oddspapi_scan import (COMPETITIONS, EspnPropContext,
                               OddsPapiScanner,
@@ -42,6 +44,7 @@ from bot.precision import PrecisionConfig
 from bot.pitchapi_shadow import (format_pitchapi_es, merge_into_free_context,
                                  refresh_pitchapi)
 from bot.propline import PropLineTracker
+from bot.pulsescore_shadow import format_pulsescore_es, refresh_pulsescore
 from bot.providers import TheOddsApiProvider, bookmaker_aliases, get_provider
 from bot.storage import (
     close_football_evaluations, connect, evaluation_calibration,
@@ -141,6 +144,13 @@ def _refresh_free_context(config: dict) -> None:
         print(format_dunkapi_es(dunk, spent))
     except Exception as exc:
         print(f"Aviso: DunkAPI no disponible: {exc}", file=sys.stderr)
+    try:  # LUMA/beyondELO sombra, máx. ~1 foto/día (20 h)
+        _, extra, refreshed = refresh_extra_sources_if_stale(BASE)
+        if refreshed:
+            print(format_extra_sources_es(extra))
+    except Exception as exc:
+        print(f"Aviso: fuentes nuevas no disponibles: {exc}",
+              file=sys.stderr)
 
 def print_and_store(conn, alerts, notifier: TelegramNotifier | None = None) -> None:
     if not alerts:
@@ -397,6 +407,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dunkapi", action="store_true",
                         help="DunkAPI NBA en sombra (ritmo/quintetos/"
                              "lesiones, 9 créditos, máx. 1/20 h)")
+    parser.add_argument("--pulsescore", action="store_true", help="PulseScore Winamax ES NBA props sombra (5 mercados, 1 petición, caché 6h)")
+    parser.add_argument("--fuentes-nuevas", action="store_true",
+                        help="LUMA NBA + beyondELO fútbol en sombra "
+                             "(exporta data/fuentes-nuevas-sombra.json; "
+                             "sin gasto OddsPapi)")
     parser.add_argument("--mymatch", action="store_true",
                         help="combinadas MyMatch NBA mismo partido "
                              "(3-5 patas líneas bajas, ESPN gratis sin "
@@ -524,6 +539,17 @@ def main(argv: list[str] | None = None) -> int:
     if args.dunkapi:
         path, context, spent = refresh_dunkapi(BASE)
         print(format_dunkapi_es(context, spent))
+        print(f"Exportado: {path}")
+        return 0
+    if args.pulsescore:
+        path, context, spent = refresh_pulsescore(BASE)
+        print(format_pulsescore_es(context, spent))
+        print(f"Exportado: {path}")
+        return 0
+    if args.fuentes_nuevas:
+        path, context, _refreshed = refresh_extra_sources_if_stale(
+            BASE, max_age_hours=0)
+        print(format_extra_sources_es(context))
         print(f"Exportado: {path}")
         return 0
     if args.mymatch:

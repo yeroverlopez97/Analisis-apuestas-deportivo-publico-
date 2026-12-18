@@ -204,6 +204,12 @@ class TrackedEvent:
 class TrackingReport:
     tracked_by_competition: dict = field(default_factory=dict)
     candidates: list[Candidate] = field(default_factory=list)
+    # Referencias externas NBA del MISMO payload ya pagado en
+    # llamadas PropLine (cero llamadas extra): consenso two-way
+    # de-vig y milestones, para la clasificación en sombra de
+    # bot/shadow_confirmation.py. Nunca crean alertas.
+    prop_consensus: dict = field(default_factory=dict)
+    prop_milestones: dict = field(default_factory=dict)
     calls_used: int = 0
     quota_used: int | None = None
     quota_limit: int | None = None
@@ -399,6 +405,96 @@ def milestone_reference(payload) -> dict:
     return out
 
 
+def consensus_reference(payload) -> dict:
+    """Consenso two-way de-vig de TODAS las props NBA del payload.
+
+    {(jugador_norm, mercado, línea, lado): {...}} con probabilidad
+    justa = mediana entre casas del de-vig proporcional de cada
+    casa y conservadora = primer cuartil entre casas (la
+    dispersión real castiga, sin vig inventado). Exige >=3 casas
+    con la pareja completa. Es la referencia externa en sombra de
+    bot/shadow_confirmation.py: antes solo se guardaban los
+    candidatos desalineados y el resto del consenso se tiraba, así
+    que una alerta Winamax no se podía contrastar con el mercado.
+    Referencia, nunca cuota Winamax ES ni alerta por sí sola.
+    """
+    groups: dict[tuple, dict[str, dict[str, list[float]]]] = {}
+    labels: dict[tuple, str] = {}
+    for event in payload or []:
+        if not isinstance(event, dict):
+            continue
+        books, _ = _usable_books(event)
+        for book in books:
+            book_key = str(book.get("key") or "?")
+            for market in book.get("markets") or []:
+                if market.get("line_type") not in (
+                        None, "main", "alternate"):
+                    continue
+                if market.get("suspended_at"):
+                    continue
+                market_key = market.get("key")
+                if market_key not in NBA_PROP_MARKETS:
+                    continue
+                for outcome in market.get("outcomes") or []:
+                    if outcome.get("line_type") not in (
+                            None, "main", "alternate"):
+                        continue
+                    player = outcome.get("description") or ""
+                    side = _norm(outcome.get("name"))
+                    odds = american_to_decimal(outcome.get("price"))
+                    point = outcome.get("point")
+                    try:
+                        point = float(point) if point is not None else None
+                    except (TypeError, ValueError):
+                        continue
+                    if side not in ("over", "under") or not player \
+                            or odds is None or point is None:
+                        continue
+                    group = (market_key,
+                             outcome.get("player_id") or _norm(player),
+                             point)
+                    groups.setdefault(group, {}).setdefault(
+                        book_key, {}).setdefault(side, []).append(odds)
+                    labels[group] = player
+    out = {}
+    for (market_key, _player_id, point), per_book in groups.items():
+        fair_by_side: dict[str, list[float]] = {}
+        for raw_sides in per_book.values():
+            sides = {side: statistics.median(prices)
+                     for side, prices in raw_sides.items()}
+            if set(sides) != {"over", "under"}:
+                continue
+            total_implied = sum(1.0 / o for o in sides.values())
+            if total_implied <= 0:
+                continue
+            for side, odds in sides.items():
+                fair_by_side.setdefault(side, []).append(
+                    (1.0 / odds) / total_implied)
+        player = labels[(market_key, _player_id, point)]
+        for side, fairs in fair_by_side.items():
+            if len(fairs) < MIN_CONSENSUS_BOOKS:
+                continue
+            fair = statistics.median(fairs)
+            if not 0.02 < fair < 0.98:
+                continue
+            conservative = (statistics.quantiles(fairs, n=4)[0]
+                            if len(fairs) >= 4 else min(fairs))
+            key = (_norm(player), market_key, point, side)
+            # Mismo jugador en dos partidos del payload (no debería):
+            # manda el consenso con más casas, no el último.
+            if key in out and out[key]["books"] >= len(fairs):
+                continue
+            out[key] = {
+                "player": player, "market": market_key,
+                "line": point, "side": side,
+                "fair_probability": round(fair, 4),
+                "conservative_probability": round(
+                    min(conservative, fair), 4),
+                "books": len(fairs),
+            }
+    return out
+
+
 def score_event(competition_id: str, event: dict) -> TrackedEvent:
     books, excluded = _usable_books(event)
     candidates = _consensus_candidates(competition_id, event, books)
@@ -566,6 +662,10 @@ class PropLineTracker:
                        else FOOTBALL_MARKETS)
             payload, _live = self._sport_payload(
                 sport_key, ",".join(markets), now)
+            # Payload retenido en memoria para referencias en
+            # sombra (consenso/milestones) sin llamadas extra.
+            self._last_payloads = getattr(self, "_last_payloads", {})
+            self._last_payloads[comp_id] = payload
             events = []
             for event in payload if isinstance(payload, list) else []:
                 scored = score_event(comp_id, event)
@@ -607,6 +707,14 @@ class PropLineTracker:
         report.candidates.sort(key=lambda c: c.reference_ev,
                                reverse=True)
         report.candidates = report.candidates[:10]
+        nba_payload = getattr(self, "_last_payloads", {}).get("nba")
+        if nba_payload:
+            try:
+                report.prop_consensus = consensus_reference(nba_payload)
+                report.prop_milestones = milestone_reference(nba_payload)
+            except Exception:  # sombra: nunca tumbar el escaneo
+                report.prop_consensus = {}
+                report.prop_milestones = {}
         for fixture in fixtures:
             comp_id = fixture.get("_competition_id")
             team1 = fixture.get("participant1Name", "")

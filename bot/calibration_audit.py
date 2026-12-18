@@ -32,6 +32,23 @@ from pathlib import Path
 
 SMALL_SAMPLE_N = 50
 
+# Cobertura declarada: todo el alcance acordado aparece siempre,
+# también a cero. Antes solo salían las competiciones/familias con
+# evaluaciones, así que Ligue 1/Champions/Europa y las props de
+# puntos/asistencias/PRA (ciegas en el feed Winamax ES) ni se
+# veían en la auditoría: no mirado parecía no existente.
+FOOTBALL_COMPETITIONS = (
+    "LaLiga", "Premier League", "Bundesliga", "Serie A", "Ligue 1",
+    "Champions League", "Europa League", "Conference League")
+PROP_MARKETS = (
+    "player_points", "player_rebounds", "player_assists",
+    "player_threes", "player_points_rebounds_assists")
+GAME_MARKET_FAMILIES = {
+    "basketball": ("moneyline", "spreads", "totals"),
+    "football": ("1x2", "both_teams_score", "totals", "spreads",
+                 "team_totals"),
+}
+
 # Taxonomía de descartes: (clave, etiqueta, fragmentos en el motivo).
 DISCARD_TAXONOMY = [
     ("sin_valor_modelo_frecuencia", "ni modelo ni frecuencia ven valor",
@@ -145,6 +162,12 @@ def _metrics(rows: list[dict]) -> dict:
             round(sum(probs) / len(probs), 4) if probs else None),
         "brier": round(brier, 4) if brier is not None else None,
         "log_loss": round(logloss, 4) if logloss is not None else None,
+        # Brecha de calibración: acierto real menos probabilidad
+        # media predicha. Negativa = el modelo promete de más
+        # (p. ej. overs de triples en la auditoría 2026-12-18).
+        "calibration_gap": (
+            round(won / n - sum(probs) / len(probs), 4)
+            if probs else None),
         "roi_flat_one_side": round(profit / n, 4),
         "mean_ev": round(sum(r.get("ev") or 0.0 for r in closed) / n, 4),
         "small_sample": n < SMALL_SAMPLE_N,
@@ -231,6 +254,59 @@ def build_audit(conn: sqlite3.Connection) -> dict:
         primary[first] += 1
     labels = {key: label for key, label, _f in DISCARD_TAXONOMY}
 
+    # Cobertura declarada completa (también a cero, con motivo).
+    def _declared(sub: list[dict], zero_label: str) -> dict:
+        return {
+            "fixtures": len({r["fixture_id"] for r in sub}),
+            "sides_evaluated": len(sub),
+            "status": dict(Counter(r["status"] for r in sub)),
+            "declared_status": (
+                "con evaluaciones registradas" if sub else zero_label),
+        }
+
+    declared_coverage = {
+        "football_competitions": {
+            name: _declared(
+                [r for r in rows if r.get("competition") == name],
+                "sin evaluaciones registradas: no mirado o sin "
+                "cuota comparable, no significa sin valor")
+            for name in FOOTBALL_COMPETITIONS},
+        "nba_prop_markets": {
+            stat: _declared(
+                [r for r in rows
+                 if r.get("market_family") == f"prop:{stat}"],
+                "ciego: 0 lados evaluados (sin línea activa en el "
+                "feed Winamax ES o sin evaluar); la referencia "
+                "externa en sombra no lo convierte en alerta")
+            for stat in PROP_MARKETS},
+        "game_markets": {
+            sport: {
+                family: _declared(
+                    [r for r in rows if r.get("sport") == sport
+                     and r.get("market_family") == family],
+                    "sin evaluaciones registradas en este deporte")
+                for family in families}
+            for sport, families in GAME_MARKET_FAMILIES.items()},
+    }
+    # Calibración por mercado: props por lado (over/under por
+    # separado, porque el sesgo medido era de lado: overs de
+    # triples prometían de más y las alertas vivían en unders;
+    # ojo, over+under de una línea son complementos, n no es
+    # independiente entre lados) y partido por deporte+familia
+    # (totals/spreads mezclaban puntos NBA con goles de fútbol).
+    calibration_by_market: dict[str, dict] = {}
+    for stat in PROP_MARKETS:
+        for side in ("over", "under"):
+            sub = [r for r in rows
+                   if r.get("market_family") == f"prop:{stat}"
+                   and r.get("side") == side]
+            calibration_by_market[f"prop:{stat}:{side}"] = _metrics(sub)
+    for sport, families in GAME_MARKET_FAMILIES.items():
+        for family in families:
+            sub = [r for r in one_side if r.get("sport") == sport
+                   and r.get("market_family") == family]
+            calibration_by_market[f"{sport}:{family}"] = _metrics(sub)
+
     clv_rows = [r for r in rows if r.get("clv") is not None]
     closing_rows = [r for r in rows if r.get("closing_odds") is not None]
     prop_lines = {(r["fixture_id"], r["player"], r["market_family"],
@@ -254,6 +330,7 @@ def build_audit(conn: sqlite3.Connection) -> dict:
             "status": dict(Counter(r["status"] for r in rows)),
             "by_competition": by_competition,
             "by_market_family": by_family,
+            "declared": declared_coverage,
             "reference_labels": dict(Counter(
                 r.get("reference_label") or "sin etiqueta" for r in rows)),
             "latest_prop_feed_snapshot": (
@@ -299,6 +376,7 @@ def build_audit(conn: sqlite3.Connection) -> dict:
                 1 for r in rows if r.get("market_family") == "1x2"
                 and r.get("result") in ("won", "lost")),
         },
+        "calibration_by_market": calibration_by_market,
         "clv": {
             "clv_n": len(clv_rows),
             "closing_odds_n": len(closing_rows),
@@ -335,6 +413,31 @@ def format_audit_es(audit: dict) -> str:
                 f"predicha {m['mean_predicted_probability']:.1%}, "
                 f"Brier {m['brier']}, ROI plano "
                 f"{m['roi_flat_one_side']:+.1%}"
+                + (" [muestra pequeña]" if m["small_sample"] else "")
+                + ".")
+    declared = cov.get("declared") or {}
+    blind = [stat for stat, d in
+             (declared.get("nba_prop_markets") or {}).items()
+             if not d["sides_evaluated"]]
+    if blind:
+        lines.append(
+            "- Props NBA ciegas (0 lados evaluados): "
+            + ", ".join(blind) + ".")
+    unseen = [name for name, d in
+              (declared.get("football_competitions") or {}).items()
+              if not d["sides_evaluated"]]
+    if unseen:
+        lines.append(
+            "- Fútbol sin evaluaciones registradas: "
+            + ", ".join(unseen)
+            + " (no mirado no es sin valor).")
+    for key, m in (audit.get("calibration_by_market") or {}).items():
+        if m.get("n_closed"):
+            lines.append(
+                f"- Calibración {key}: n={m['n_closed']}, acierto "
+                f"{m['hit_rate']:.1%}, predicha "
+                f"{m['mean_predicted_probability']:.1%}, brecha "
+                f"{m['calibration_gap']:+.1%}"
                 + (" [muestra pequeña]" if m["small_sample"] else "")
                 + ".")
     lines.append(

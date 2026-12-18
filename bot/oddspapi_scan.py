@@ -75,6 +75,9 @@ from .core import (Alert, combine_references, devig, evaluate_market,
 from .hit_rate import hit_rate as compute_hit_rate
 from .oddspapi import OddsPapiBudgetExceeded, OddsPapiClient, OddsPapiError
 from .propline import format_tracking_notes
+from .shadow_confirmation import (classify_shadow_external,
+                                  external_reference_for_prop,
+                                  shadow_summary_es)
 from .precision import (
     Assessment, PrecisionConfig, classify_combinada, classify_game_pick,
     classify_prop_pick, game_confirmation_blockers, quality_sort_key,
@@ -604,6 +607,10 @@ class StudyProp:
     # Probabilidad del modelo de goles (solo fútbol totales/ambos
     # marcan); segunda confirmación/veto en precision.py.
     model_probability: float | None = None
+    # Confirmación externa PropLine EN SOMBRA (auditoría
+    # 2026-12-18): veredicto y estado hipotético si fuera
+    # obligatoria. Nunca cambia status/confidence/reason reales.
+    external_shadow: dict | None = None
     precision_cfg: PrecisionConfig = field(
         default_factory=PrecisionConfig, repr=False, compare=False)
 
@@ -813,6 +820,10 @@ class OddsPapiScanner:
         self.uefa_reserve = uefa_reserve
         self.now = now or datetime.now(timezone.utc)
         self._catalog: dict | None = None
+        # Referencias PropLine en sombra del rastreo de esta pasada
+        # (mismo payload, cero llamadas extra).
+        self._prop_consensus: dict = {}
+        self._prop_milestones: dict = {}
         self._requests = 0
         self._max_requests: int | None = None
         self._notes: list[str] = []
@@ -971,6 +982,9 @@ class OddsPapiScanner:
         result.propline_candidates = report.candidates
         result.propline_calls = report.calls_used
         result._propline_report = report
+        self._prop_consensus = getattr(report, "prop_consensus", {}) or {}
+        self._prop_milestones = getattr(
+            report, "prop_milestones", {}) or {}
         return report.fixture_scores
 
     def _propline_notes(self, result, chosen):
@@ -1551,6 +1565,26 @@ class OddsPapiScanner:
                     precision_cfg=self.precision_cfg))
         rows.sort(key=lambda p: quality_sort_key(p.assessment),
                   reverse=True)
+        # Confirmación externa en sombra: contraste con el consenso
+        # PropLine del mismo payload de rastreo. No cambia ningún
+        # estado real; sin rastreo PropLine, sin referencia y se
+        # dice en el resumen solo si hay alerta/cerca que juzgar.
+        if self._prop_consensus or self._prop_milestones:
+            for row in rows:
+                external = external_reference_for_prop(
+                    self._prop_consensus, self._prop_milestones,
+                    player=row.player, stat=row.stat, line=row.line,
+                    side=row.side)
+                row.external_shadow = classify_shadow_external(
+                    status=row.status,
+                    conservative_ev=row.conservative_ev,
+                    odds=row.odds, stat=row.stat, side=row.side,
+                    line=row.line, reasons=row.assessment.reasons,
+                    external=external)
+            summary = shadow_summary_es(
+                [r.external_shadow for r in rows if r.external_shadow])
+            if summary:
+                notes.append(summary)
         evaluated_lines: dict[str, set] = {}
         for row in rows:
             evaluated_lines.setdefault(row.stat, set()).add(

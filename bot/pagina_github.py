@@ -434,8 +434,10 @@ def _radar_winamax(datos):
                if r.get('market_reference') else "")
             + "</article>")
     return ("<h3>👀 Comprobar en Winamax · líneas que el feed no ve</h3>"
-            "<p class='llano'>El feed gratuito solo trae rebotes y "
-            "triples de Winamax; puntos, asistencias y "
+            "<p class='llano'>Radar de los <b>5 mercados NBA</b> "
+            "(puntos, rebotes, asistencias, triples y "
+            "puntos+rebotes+asistencias): el feed gratuito solo trae "
+            "rebotes y triples de Winamax; puntos, asistencias y "
             "puntos+rebotes+asistencias existen en la app "
             "como líneas bajas pero el escaneo no las ve. Estas rachas "
             "son fuertes: <b>mira la cuota real</b> y solo hay valor si "
@@ -716,6 +718,54 @@ def _seccion_fuentes(datos, ahora, dunk=None):
     return "".join(out)
 
 
+def _seccion_departamentos():
+    """Departamentos (auditoría 2026-12-18) en llano, sin datos personales.
+
+    Resumen estático de docs/departamentos.md: quién vigila qué, con
+    los dos departamentos nuevos y las mejoras en sombra de hoy.
+    Valor no demostrado: ninguna sección de esta página lo presenta
+    como probado."""
+    deptos = [
+        ("1 · Matemáticas y probabilidad",
+         "EV conservador y doble confirmación; ninguna alerta es humo."),
+        ("2 · Datos y fuentes",
+         "Cada dato con fuente, hora y nivel; lo viejo o sin casar se declara."),
+        ("3 · Calidad, erratas y UX",
+         "Se entiende de un vistazo, sin duplicados ni caducadas como vigentes."),
+        ("4 · Económico y costes",
+         "Coste cero sin OK; stakes solo con evidencia, nunca por una racha."),
+        ("5 · Riesgo y cumplimiento",
+         "Solo alertas, casas con licencia en España, +18 y privacidad."),
+        ("6 · Producto y panel",
+         "Una app clara: alerta, observación, radar y MyMatch nunca mezclados."),
+        ("7 · Operaciones y escaneos",
+         "Escaneos, cierre de resultados y paridad entre superficies."),
+        ("8 · Detección y cobertura (nuevo)",
+         "Dueño de lo que no se vio: embudo y matriz competición × mercado, "
+         "también a cero. El radar de 5 mercados NBA vive aquí."),
+        ("9 · Calibración, CLV y registro (nuevo)",
+         "Mide si lo dicho se cumple: calibración por mercado y lado, "
+         "CLV honesto y registro sin duplicados."),
+    ]
+    tarjetas = [
+        f"<article class='card'><strong>{html.escape(nombre)}</strong>"
+        f"<p>{html.escape(mision)}</p></article>"
+        for nombre, mision in deptos]
+    return (
+        "<p class='llano'>Trabajamos como una empresa pequeña de "
+        "<b>9 departamentos</b> (auditoría 2026-12-18). Ninguno coloca "
+        "apuestas ni gasta dinero, y el <b>valor sigue sin estar "
+        "demostrado</b>: una racha o una frecuencia alta no es ventaja "
+        "probada.</p>"
+        "<p class='llano'>Hoy, en sombra y a coste cero: "
+        "<b>confirmación externa</b> con el consenso PropLine ya "
+        "rastreado (confirma / no confirma / contradice, sin cambiar "
+        "ningún estado), <b>auditoría de calibración</b> que declara "
+        "también los mercados a cero y <b>fuentes nuevas en sombra</b> "
+        "que no crean alertas hasta pasar la puerta de promoción.</p>"
+        + _ver_mas(tarjetas, 3, "Ver los 9 departamentos"))
+
+
 def generar(destino=None):
     foto_datos = _load("pagina-foto.json")
     ahora = datetime.now(timezone.utc).astimezone(CANARY)
@@ -990,6 +1040,7 @@ button:focus-visible,summary:focus-visible,select:focus-visible,a:focus-visible{
 <p class="muted">Cerradas: {won} ganadas · {lost} perdidas. Toca un partido para verlas y qué pasó en cada una.</p>
 {grupos_html(hist_grupos, lambda a: _tarjeta_alerta(a, cerrada=True, ahora=ahora), visibles=2)}</section>
 <section id="fuentes" aria-labelledby="titulo-fuentes"><h2 id="titulo-fuentes" tabindex="-1">🧭 Fuentes gratuitas</h2>{fuentes_html}</section>
+<section id="departamentos" aria-labelledby="titulo-departamentos"><h2 id="titulo-departamentos" tabindex="-1">🏢 Departamentos</h2>{_seccion_departamentos()}</section>
 <section id="rendimiento" aria-labelledby="titulo-rendimiento"><h2 id="titulo-rendimiento" tabindex="-1">📊 Rendimiento honesto</h2>
 {frescura_rend}
 <div class="kpis"><div class="kpi"><b>{won}-{lost}</b><span>ganadas-perdidas</span></div>
@@ -1004,7 +1055,7 @@ button:focus-visible,summary:focus-visible,select:focus-visible,a:focus-visible{
 <button type="button" data-t="mymatch">MyMatch</button>
 <button type="button" data-t="senales">Señales</button><button type="button" data-t="nba">NBA</button>
 <button type="button" data-t="partidos">Partidos</button><button type="button" data-t="consultorio">Consultorio</button>
-<button type="button" data-t="historial">Historial</button><button type="button" data-t="fuentes">Fuentes</button><button type="button" data-t="rendimiento">Rendimiento</button></nav>
+<button type="button" data-t="historial">Historial</button><button type="button" data-t="fuentes">Fuentes</button><button type="button" data-t="departamentos">Departamentos</button><button type="button" data-t="rendimiento">Rendimiento</button></nav>
 <div id="toast" role="status" aria-live="polite">Copiado ✅</div>
 <script>
 function irA(id){{
