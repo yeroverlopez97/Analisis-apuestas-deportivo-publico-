@@ -1029,13 +1029,13 @@ def generate(espn, now: datetime | None = None,
         "check_in_winamax": _check_in_winamax(streaks),
         "market_reference_enriched": market_enriched,
         "check_in_winamax_note": (
-            "Líneas fuertes de puntos/asistencias/PRA que el feed "
-            "gratuito de Winamax ES no trae (solo rebotes/triples): "
-            "existen en la app como líneas bajas/milestone pero el "
-            "escaneo no las ve. No son alertas: comprobar la cuota "
-            "real en Winamax; solo hay valor si paga al menos la "
-            "cuota objetivo (+5 % EV). Por debajo de la mínima justa "
-            "no hay valor aunque entre casi siempre."),
+            "Líneas fuertes de los 5 mercados con cuota mínima "
+            "justa y objetivo. Desde el 2026-12-18 el escaneo ya "
+            "evalúa puntos/asistencias/PRA con cuota real Winamax "
+            "ES vía PulseScore y doble confirmación; este radar es "
+            "el contraste rápido. No son alertas por sí solas: solo "
+            "hay valor si la cuota real paga al menos la objetivo "
+            "(+5 % EV)."),
         "cross_method_note": CROSS_METHOD_NOTE,
         "cross_risk_note": CROSS_RISK_NOTE,
         "games_without_candidate": without,

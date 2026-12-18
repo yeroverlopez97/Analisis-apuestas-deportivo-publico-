@@ -1,8 +1,8 @@
-# Análisis deportivo — bot de alertas + panel
+# Análisis deportivo de el usuario — bot de alertas + panel
 
 ## Qué hay en este repositorio y cómo trabajar desde GitHub
 
-Este repositorio guarda el
+Este repo privado (`yeroverlopez97/analisis-apuestas-deportivas`) guarda el
 **código del bot** completo: `main.py`, `bot/`, `tests/`, `config.json`,
 `fuentes-informacion.md` y la documentación del panel en `panel/`.
 
@@ -20,7 +20,7 @@ Este repositorio guarda el
   fuente no se puede exportar; en `panel/README.md` está qué hace, el
   contrato de datos bot → panel y cómo pedir cambios. La versión
   compartida para un amigo es una foto estática que se republica con el
-  toque del usuario tras cada escaneo.
+  toque de el usuario tras cada escaneo.
 - **No se sincroniza**: `data/alerts.sqlite`, `data/panel-alertas.json`,
   cachés, estudios generados ni claves. Son datos vivos de Muse.
 
@@ -166,7 +166,7 @@ el pegado del token sin una vía nueva; estos pasos quedan como referencia
 histórica de cómo se creó:
 
 1. En Telegram, habla con **@BotFather** y envía `/newbot`. Te pedirá un
-   nombre y un usuario terminado en `bot` (p. ej. `alertas_usuario_bot`).
+   nombre y un usuario terminado en `bot` (p. ej. `alertas_yerover_bot`).
 2. BotFather te dará un **token**. Ese token es una contraseña:
    **no lo pegues en el chat** (ni aquí ni en ningún sitio), no va en el
    código ni en `config.json`. Se guardará de forma segura y el programa
@@ -962,7 +962,29 @@ y xG reciente por equipo tiro a tiro, fusionado en
 `data/contexto-fuentes.json` para panel y GitHub Pages. Primera foto:
 37 partidos, 3 alineaciones publicadas y xG de 96 equipos. Sombra
 2-4 semanas contra ESPN: no crea alertas ni baja la doble confirmación.
-PulseScore/The Odds API quedan como candidatas de referencia/CLV.
+**PulseScore conectado el 2026-12-18** (clave gratuita vía segura
+`custom.pulsescore`, 500 peticiones/mes): `bot/pulsescore_shadow.py`
+trae en 1 petición la cuota real Winamax ES de los **5 mercados**
+de jugador NBA (puntos, rebotes, asistencias, triples y PRA) que
+OddsPapi no ve (solo rebotes/triples). Escaneo y estudio lo fusionan
+con OddsPapi, evalúan también los partidos NBA que el reparto
+OddsPapi no eligió y aplican la **misma doble confirmación** y
+umbrales (milestones solo en banda 1,35-2,35; una alerta por
+jugador+estadística). Caché 3 h (~2 fotos/día). Fallo blando: si
+PulseScore cae, se sigue con OddsPapi y se declara el mercado ciego.
+Con el volumen de los 5 mercados (~1.200 líneas evaluadas), si el
+consenso externo PropLine contradice la cuota (EV externo < -3 %)
+la prop baja de alerta a observación: modelo+frecuencia no son
+independientes y no se inunda el panel. Primera pasada completa
+2026-12-18: 12 partidos NBA, evaluadas puntos 300, rebotes 234,
+asistencias 188, triples 166, PRA 285; 1 alerta vigente tras veto.
+**Betfair vía PulseScore** (`betfair-sb`, Sportsbook): solo
+referencia/comparación, sin cuenta Betfair ni apostar allí sin
+decisión de el usuario. Foto 2026-12-18: 1.967 líneas idénticas
+comparables, Winamax ES paga más en 435, Betfair en 1.402,
+iguales 130, diferencia mediana -0,05 para Winamax. La cuota de
+Betfair sale junto a la alerta/estudio como referencia.
+The Odds API queda como candidata de referencia/CLV.
 
 ## QUILLO LAB en GitHub Pages: pantalla de decisión (2026-12-17)
 

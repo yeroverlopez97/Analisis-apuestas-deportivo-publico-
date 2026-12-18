@@ -44,7 +44,9 @@ from bot.precision import PrecisionConfig
 from bot.pitchapi_shadow import (format_pitchapi_es, merge_into_free_context,
                                  refresh_pitchapi)
 from bot.propline import PropLineTracker
-from bot.pulsescore_shadow import format_pulsescore_es, refresh_pulsescore
+from bot.pulsescore_shadow import (PulseScorePropFeed,
+                                   format_pulsescore_es,
+                                   refresh_pulsescore)
 from bot.providers import TheOddsApiProvider, bookmaker_aliases, get_provider
 from bot.storage import (
     close_football_evaluations, connect, evaluation_calibration,
@@ -215,6 +217,7 @@ def _make_scanner(config: dict, conn) -> tuple[OddsPapiScanner, dict]:
         football_model=_football_shadow_model(config),
         recent_fixture_ids=_recent_fixture_ids(conn),
         propline_tracker=_propline_tracker(config),
+        pulsescore_feed=_pulsescore_feed(config),
         night_split_state_path=BASE / scan_cfg.get(
             "night_split_state",
             "data/cache/oddspapi/night-split.json"),
@@ -236,6 +239,19 @@ def _propline_tracker(config: dict):
         cache_dir=BASE / cfg.get("cache_dir", "data/cache/propline"),
         cache_ttl_minutes=cfg.get("cache_ttl_minutes", 30),
         max_calls_per_day=cfg.get("max_calls_per_day", 20))
+
+
+def _pulsescore_feed(config: dict):
+    """Cuota real Winamax ES 5 mercados NBA (fallo blando).
+
+    OddsPapi solo ve rebotes/triples; PulseScore trae también
+    puntos, asistencias y PRA. Misma doble confirmación.
+    """
+    cfg = config.get("data_sources", {}).get("pulsescore", {})
+    if not cfg.get("enabled", True):
+        return None
+    return PulseScorePropFeed(
+        BASE, cache_hours=cfg.get("cache_hours", 3))
 
 
 def _recent_fixture_ids(conn) -> set[str]:
@@ -407,7 +423,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dunkapi", action="store_true",
                         help="DunkAPI NBA en sombra (ritmo/quintetos/"
                              "lesiones, 9 créditos, máx. 1/20 h)")
-    parser.add_argument("--pulsescore", action="store_true", help="PulseScore Winamax ES NBA props sombra (5 mercados, 1 petición, caché 6h)")
+    parser.add_argument("--pulsescore", action="store_true", help="PulseScore Winamax ES NBA props (5 mercados, 1 petición, caché 3h)")
     parser.add_argument("--fuentes-nuevas", action="store_true",
                         help="LUMA NBA + beyondELO fútbol en sombra "
                              "(exporta data/fuentes-nuevas-sombra.json; "
@@ -683,6 +699,10 @@ def main(argv: list[str] | None = None) -> int:
               f"(presupuesto {result.budget_before}->{result.budget_after}"
               f"/{result.budget_limit} este mes, "
               f"quedan {result.budget_limit - result.budget_after}).")
+        if getattr(result, "pulsescore_fixtures", 0):
+            print(f"PulseScore: {result.pulsescore_fixtures} partido(s) "
+                  f"NBA extra evaluados, "
+                  f"{result.pulsescore_requests} petición(es).")
         if result.basketball_fixtures_scanned:
             print(f"Cobertura de props de "
                   f"{scan_cfg.get('candidate_label', 'Winamax ES')} "

@@ -215,6 +215,38 @@ def health_report(base: Path, conn, monthly_limit: int = 250,
                     + ", ".join(sorted(missing_sources)))
         except Exception as exc:
             warnings.append(f"contexto de fuentes no comprobable: {exc}")
+    # PulseScore: cuota real 5 mercados. Foto vieja = puntos/
+    # asistencias/PRA pueden estar ciegos otra vez: aviso claro.
+    pulse_path = base / "data" / "pulsescore-contexto.json"
+    if not pulse_path.exists():
+        warnings.append(
+            "sin foto PulseScore: puntos/asistencias/PRA sin cuota "
+            "real Winamax ES (solo rebotes/triples vía OddsPapi)")
+        checks["pulsescore_edad_horas"] = None
+    else:
+        try:
+            pulse = _load(pulse_path)
+            fetched = datetime.fromisoformat(
+                str(pulse.get("fetched_at")).replace("Z", "+00:00"))
+            if fetched.tzinfo is None:
+                fetched = fetched.replace(tzinfo=timezone.utc)
+            age = (now - fetched).total_seconds() / 3600
+            checks["pulsescore_edad_horas"] = round(age, 1)
+            cov = pulse.get("coverage_active_markets") or {}
+            checks["pulsescore_mercados"] = {
+                k: cov.get(k, 0) for k in
+                ("points", "rebounds", "assists", "threes", "pra")}
+            if age > 18:
+                warnings.append(
+                    f"foto PulseScore vieja ({age:.0f} h): refrescar "
+                    "antes de dar los 5 mercados por cubiertos")
+            if not all(cov.get(k) for k in
+                       ("points", "assists", "pra")):
+                warnings.append(
+                    "PulseScore sin puntos/asistencias/PRA activos "
+                    "en la última foto: mercado ciego declarado")
+        except Exception as exc:
+            warnings.append(f"PulseScore no comprobable: {exc}")
     # Fuentes nuevas en sombra (LUMA/beyondELO, 2026-12-18): foto
     # diaria; si falta o está vieja se avisa, nunca bloquea alertas.
     # beyondELO sin clave es estado esperado, no aviso.
@@ -368,6 +400,15 @@ def format_health_es(report: dict) -> str:
                else f"hace {c.get('feed_observacion_edad_horas')} h")
             + f" · pasadas sin cerrar: "
               f"{c.get('evaluaciones_pasadas_sin_cerrar')}")
+    if c.get("pulsescore_edad_horas") is not None:
+        cov = c.get("pulsescore_mercados") or {}
+        lines.append(
+            f"PulseScore Winamax ES: foto hace "
+            f"{c.get('pulsescore_edad_horas')} h · mercados activos "
+            f"puntos {cov.get('points', 0)}, rebotes "
+            f"{cov.get('rebounds', 0)}, asistencias "
+            f"{cov.get('assists', 0)}, triples {cov.get('threes', 0)}, "
+            f"PRA {cov.get('pra', 0)}")
     if c.get("contexto_fuentes_edad_horas") is not None:
         lines.append(
             f"Fuentes gratuitas: foto hace "

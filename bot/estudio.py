@@ -117,10 +117,10 @@ def format_estudio(result: StudyResult, *, generated_at: datetime,
             f"con libro de {candidate_label}: "
             + format_prop_coverage(result.prop_coverage) + ".")
         lines.append(
-            "Un mercado acordado a cero significa sin línea activa "
-            "en el feed en esta pasada, no que el mercado no exista; "
-            "los tipos fuera del alcance se cuentan pero no se "
-            "evalúan ni alertan.")
+            "Cuota real Winamax ES vía PulseScore (5 mercados: "
+            "puntos, rebotes, asistencias, triples y PRA) fusionada "
+            "con OddsPapi. Un mercado a cero significa sin línea "
+            "activa en los feeds en esta pasada, no que no exista.")
     else:
         lines.append(
             "Cobertura no observada en esta pasada: ningún partido "
@@ -152,7 +152,12 @@ def format_estudio(result: StudyResult, *, generated_at: datetime,
                             f"(modelo {_fmt_pct(prop.ev, signed=True)}) · "
                             f"{_STATUS_LABEL[prop.status]} · "
                             f"confianza {prop.confidence} "
-                            f"({prop.reason_es})", prop.status))
+                            f"({prop.reason_es})"
+                            + (f" · Betfair ref. "
+                               f"@{_fmt_odds(prop.betfair_odds)} "
+                               "(solo comparación)"
+                               if getattr(prop, "betfair_odds", None)
+                               else ""), prop.status))
     ranking.sort(key=lambda row: row[0], reverse=True)
     lines.append("## Mejores picks del estudio (por precisión)")
     lines.append("")
@@ -213,7 +218,7 @@ def format_estudio(result: StudyResult, *, generated_at: datetime,
                 lines.append("")
             if fixture.props:
                 lines.append(
-                    f"Props activas de {candidate_label} "
+                    f"Props activas de {candidate_label} (PulseScore/OddsPapi) "
                     f"({fixture.props_seen} líneas; ordenadas por "
                     "precisión. ALERTA solo con doble confirmación: "
                     "modelo + frecuencia reciente; el EV conservador "

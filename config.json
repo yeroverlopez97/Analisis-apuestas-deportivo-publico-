@@ -413,6 +413,14 @@
       "credential_name": "custom.pitchapi",
       "enabled": true,
       "note": "SOLO contexto en sombra: xG reciente tiro a tiro y alineaciones previstas/confirmadas de las cinco ligas en data/pitchapi-contexto.json, fusionado en contexto-fuentes.json para panel/Pages. No crea alertas, no sustituye Winamax ES ni baja la doble confirmación. No es feed licenciado para apuestas; medir 2-4 semanas contra ESPN."
+    },
+    "pulsescore": {
+      "status": "conectado (clave gratuita vía segura custom.pulsescore, 500 peticiones/mes verificadas 2026-12-18); cuota real Winamax ES props NBA en bot/pulsescore_shadow.py",
+      "base_url": "https://api.pulsescore.net",
+      "credential_name": "custom.pulsescore",
+      "enabled": true,
+      "cache_hours": 3,
+      "note": "Fuente de cuota real Winamax ES para los 5 mercados de jugador NBA (puntos, rebotes, asistencias, triples, PRA) que OddsPapi no ve (solo rebotes/triples). 1 petición por foto NBA, caché 3 h (~2 fotos/día). Se evalúa con la MISMA doble confirmación (modelo + frecuencia) y umbrales; milestones solo en banda 1,35-2,35. Fallo blando: si cae, el escaneo sigue con OddsPapi y lo dice."
     }
   },
   "football_model": {

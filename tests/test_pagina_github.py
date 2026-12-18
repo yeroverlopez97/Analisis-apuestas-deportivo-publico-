@@ -108,8 +108,8 @@ class PaginaGithubTest(unittest.TestCase):
     def test_sin_datos_sensibles_en_publico(self):
         with tempfile.TemporaryDirectory() as d:
             html = Path(generar(d)).read_text(encoding="utf-8")
-        for texto in ("bankroll", "@hotmail", "@gmail", "nombre-personal",
-                      "usuario-personal", "api_key", "apikey", "token="):
+        for texto in ("bankroll", "@hotmail", "@gmail", "yeróver",
+                      "yerover", "api_key", "apikey", "token="):
             self.assertNotIn(texto, html.lower())
 
 

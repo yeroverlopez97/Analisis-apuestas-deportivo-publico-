@@ -433,15 +433,14 @@ def _radar_winamax(datos):
                f"La frecuencia sola sobreestima; manda la menor.</div>"
                if r.get('market_reference') else "")
             + "</article>")
-    return ("<h3>👀 Comprobar en Winamax · líneas que el feed no ve</h3>"
+    return ("<h3>👀 Radar 5 mercados · cuota real vía PulseScore</h3>"
             "<p class='llano'>Radar de los <b>5 mercados NBA</b> "
             "(puntos, rebotes, asistencias, triples y "
-            "puntos+rebotes+asistencias): el feed gratuito solo trae "
-            "rebotes y triples de Winamax; puntos, asistencias y "
-            "puntos+rebotes+asistencias existen en la app "
-            "como líneas bajas pero el escaneo no las ve. Estas rachas "
-            "son fuertes: <b>mira la cuota real</b> y solo hay valor si "
-            "paga la cuota objetivo o más. No son alertas.</p>"
+            "puntos+rebotes+asistencias). Desde el 2026-12-18 el "
+            "escaneo ya evalúa los cinco con <b>cuota real Winamax "
+            "ES vía PulseScore</b> y la misma doble confirmación; "
+            "estas rachas son el contraste rápido con cuota mínima "
+            "justa y objetivo. No son alertas por sí solas.</p>"
             + _ver_mas(filas, 4, "Ver más líneas a comprobar"))
 
 
