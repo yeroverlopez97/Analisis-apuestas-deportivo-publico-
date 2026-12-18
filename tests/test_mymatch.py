@@ -273,3 +273,31 @@ class CrossGameTest(unittest.TestCase):
         for leg in cand["legs"]:
             self.assertIn("freq5", leg); self.assertIn("freq10", leg)
             self.assertIn("freq20", leg)
+
+
+class RadarAllMarketsTest(unittest.TestCase):
+    def test_radar_covers_five_markets_and_blind_balance(self):
+        from bot.mymatch import RADAR_LINES, _check_in_winamax
+        self.assertEqual(set(RADAR_LINES), {
+            "player_points", "player_rebounds", "player_assists",
+            "player_threes", "player_points_rebounds_assists"})
+        def mk(stat):
+            return {"player": "X", "team": "T", "stat": stat,
+                    "stat_label": stat, "line": 9.5, "label_es": "x",
+                    "winamax_line_label": "x",
+                    "freq5": {"hits": 5, "sample": 5, "pct": 1.0},
+                    "freq10": {"hits": 10, "sample": 10, "pct": 1.0},
+                    "freq20": {"hits": 19, "sample": 20, "pct": 0.95},
+                    "last_values": [], "mean20": 20, "minutes": {},
+                    "injury_status": "sin parte ESPN", "prob": 0.85,
+                    "fair_min_odds": 1.18, "odds_for_5pct_ev": 1.24,
+                    "event": "A @ B", "start_time": None,
+                    "market_reference": None, "governing_probability": 0.85,
+                    "feed_blind_spot": True}
+        streaks = [mk("player_points")] * 8 + [mk("player_assists")] * 8 \
+            + [mk("player_points_rebounds_assists")] * 8
+        out = _check_in_winamax(streaks)
+        from collections import Counter
+        self.assertEqual(Counter(x["stat"] for x in out), {
+            "player_points": 5, "player_assists": 5,
+            "player_points_rebounds_assists": 5})

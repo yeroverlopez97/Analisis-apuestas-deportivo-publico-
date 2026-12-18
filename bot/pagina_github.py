@@ -213,6 +213,23 @@ def _picks_estudio():
     return titulo, grupos
 
 
+def _pick_ya_jugado(jugador, mercado, alertas):
+    """True si el pick del estudio ya consta cerrado/caducado.
+
+    El estudio es una foto: al regenerar la página a la mañana
+    siguiente, sus alertas de la madrugada ya se jugaron y no pueden
+    seguir saliendo como «ALERTA» apostable en Picks (2026-12-18:
+    Embiid/Flemings/Daniels). Se casa contra el registro de alertas
+    por jugador + selección; sin casar, no se marca nada.
+    """
+    for a in alertas or []:
+        if (a.get("player") == jugador
+                and a.get("outcome") == mercado
+                and a.get("vigencia") != "vigente"):
+            return True
+    return False
+
+
 def _tarjeta_alerta(a, cerrada=False, ahora=None):
     ahora = ahora or datetime.now(timezone.utc).astimezone(CANARY)
     estado = a.get("estado", "")
@@ -387,6 +404,45 @@ def _tarjeta_cross(cand):
             + "</article>")
 
 
+def _radar_winamax(datos):
+    """Líneas fuertes que el feed no ve: cuota a comprobar en Winamax."""
+    items = datos.get("check_in_winamax", []) if datos else []
+    if not items:
+        return ""
+    filas = []
+    for r in items:
+        filas.append(
+            f"<article class='card'><div class='row'>"
+            f"<strong>{html.escape(r['player'])} ({html.escape(r.get('team',''))})</strong>"
+            f"<span class='odds'>objetivo ≥{_num(r.get('odds_for_5pct_ev'))}</span></div>"
+            f"<div><b>{html.escape(r.get('winamax_line_label',''))}</b> · "
+            f"{r['freq20']['hits']}/{r['freq20']['sample']} en 20 · "
+            f"{r['freq10']['hits']}/{r['freq10']['sample']} en 10 · "
+            f"media 20: {_num(r.get('mean20'))}</div>"
+            f"<div class='muted'>{html.escape(r.get('event',''))} · "
+            f"{_hora(r.get('start_time'))}</div>"
+            f"<div class='muted'>Probabilidad conservadora "
+            f"{_pct(r.get('governing_probability') or r.get('prob'))} · "
+            f"cuota mínima justa {_num(r.get('fair_min_odds'))}. "
+            f"Si Winamax paga menos que la justa, no hay valor aunque "
+            f"entre casi siempre.</div>"
+            + (f"<div class='muted'>Mercado de referencia (milestone, "
+               f"{r['market_reference'].get('books')} casas): mediana "
+               f"@{_num(r['market_reference'].get('median_odds'))}, "
+               f"justa ~{_pct(r['market_reference'].get('fair_probability'))}. "
+               f"La frecuencia sola sobreestima; manda la menor.</div>"
+               if r.get('market_reference') else "")
+            + "</article>")
+    return ("<h3>👀 Comprobar en Winamax · líneas que el feed no ve</h3>"
+            "<p class='llano'>El feed gratuito solo trae rebotes y "
+            "triples de Winamax; puntos, asistencias y "
+            "puntos+rebotes+asistencias existen en la app "
+            "como líneas bajas pero el escaneo no las ve. Estas rachas "
+            "son fuertes: <b>mira la cuota real</b> y solo hay valor si "
+            "paga la cuota objetivo o más. No son alertas.</p>"
+            + _ver_mas(filas, 4, "Ver más líneas a comprobar"))
+
+
 def _explorador_rachas(datos):
     rachas = datos.get("streaks", []) if datos else []
     if not rachas:
@@ -409,7 +465,11 @@ def _explorador_rachas(datos):
             f"<div><b>{html.escape(r.get('winamax_line_label',''))}</b> · media 20: {_num(r.get('mean20'))}</div>"
             f"<div class='muted'>{html.escape(r.get('event',''))} · {_hora(r.get('start_time'))}</div>"
             + barras
-            + f"<div class='muted'>Últimos 10 valores: {'-'.join(str(v) for v in r.get('last_values',[]))}</div></article>")
+            + f"<div class='muted'>Últimos 10 valores: {'-'.join(str(v) for v in r.get('last_values',[]))}</div>"
+            + (f"<div class='muted'>Cuota mínima justa {_num(r.get('fair_min_odds'))} · "
+               f"objetivo (+5% EV) ≥{_num(r.get('odds_for_5pct_ev'))} en Winamax</div>"
+               if r.get('fair_min_odds') else "")
+            + "</article>")
     return ("<h3>🔥 Rachas de jugador · 5 / 10 / 20</h3>"
             "<p class='llano'>Ejemplo: <b>9/10 = 90%</b> en los últimos 10; contrasta siempre con los 20. "
             "Toca un botón para ordenar por esa ventana.</p>"
@@ -474,6 +534,7 @@ def _seccion_mymatch(datos, ahora=None):
                    "Cuota estimada alta, conjunta honesta baja: <b>no es valor</b> "
                    "si Winamax no paga la cuota mínima justa.</p>")
         out.append(_ver_mas(cross, 1, "Ver más combinadas entre partidos"))
+    out.append(_radar_winamax(datos))
     out.append(_explorador_rachas(datos))
     sin = datos.get("games_without_candidate", [])
     if sin:
@@ -734,7 +795,13 @@ def generar(destino=None):
         else:  # formato desconocido: no inventar, enseñar tal cual
             jugador, mercado, cuota, datos = linea, "", "", ""
             confianza, motivo = "", ""
-        if alerta:
+        ya_jugado = _pick_ya_jugado(jugador, mercado, alertas)
+        if ya_jugado:
+            badge = "⌛ Caducada, no apostar · ya se jugó (ver Historial)"
+            porque = ("Era alerta del estudio, pero el partido ya se "
+                      "jugó: queda como foto para auditar, no como "
+                      "pick apostable.")
+        elif alerta:
             badge = "🔔 ALERTA · pasa la doble confirmación"
             porque = ("Pasa las dos comprobaciones: hay valor frente a "
                       "la cuota de Winamax y una confirmación "
@@ -756,7 +823,8 @@ def generar(destino=None):
             "tal cual.")
         copiar = (f"{badge.split(' · ')[0]} · {jugador} · {mercado} "
                   f"@{cuota} en Winamax ES · comprobar cuota en Winamax")
-        return (f"<article class='card {'alert' if alerta else 'obs'}'>"
+        return (f"<article class='card "
+                f"{'alert' if alerta and not ya_jugado else 'obs'}'>"
                 f"<div class='row'><strong class='grande'>"
                 f"{html.escape(jugador)}</strong>"
                 f"<span class='odds'>@{html.escape(cuota)}</span></div>"

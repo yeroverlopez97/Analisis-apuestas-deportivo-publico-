@@ -5,8 +5,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from bot.oddspapi_scan import _balanced_fixtures, _round_robin_fixtures
-from bot.propline import (PropLineError, PropLineTracker,
-                          american_to_decimal, score_event)
+from bot.propline import (PropLineError, PropLineTracker, _norm,
+                          american_to_decimal, milestone_reference,
+                          score_event)
 
 NOW = datetime(2026, 12, 16, 21, 30, tzinfo=timezone.utc)
 
@@ -213,6 +214,30 @@ class OrderingTest(unittest.TestCase):
         ordered = _round_robin_fixtures(
             fixtures, scores={"nba-hot": 0.4})
         self.assertEqual(ordered[0]["fixtureId"], "nba-hot")
+
+
+class MilestoneReferenceTest(unittest.TestCase):
+    def test_edgecombe_style_milestone_reference(self):
+        # 3+ asistencias = más de 2,5; precios tipo foto real.
+        books = []
+        for i, price in enumerate((-400, -350, -300, -450, -380)):
+            outcomes = [{"name": "3+ Assists",
+                         "description": "VJ Edgecombe",
+                         "price": price, "point": None,
+                         "player_id": "nba:1"}]
+            outcomes += _prop_outcomes("Relleno", 5.5, -110, -110)
+            books.append({"key": f"book{i}", "markets": [
+                {"key": "player_assists", "line_type": "milestone",
+                 "outcomes": outcomes}]})
+        refs = milestone_reference([_nba_event(books)])
+        ref = refs[(_norm("VJ Edgecombe"), "player_assists", 2.5)]
+        self.assertEqual(ref["books"], 5)
+        self.assertLess(ref["conservative_probability"],
+                        ref["fair_probability"])
+        self.assertLess(ref["fair_probability"],
+                        ref["implied_probability"])
+        # ~76-80 % justo, no el 95 % bruto de la frecuencia 19/20.
+        self.assertTrue(0.70 < ref["fair_probability"] < 0.85)
 
 
 if __name__ == "__main__":

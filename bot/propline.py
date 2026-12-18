@@ -253,9 +253,13 @@ def _consensus_candidates(competition_id: str, event: dict,
         book_key = str(book.get("key") or "?")
         for market in book.get("markets") or []:
             market_key = market.get("key")
+            if market.get("line_type") not in (None, "main", "alternate"):
+                continue  # milestone de una cara: ver milestone_reference
+            if market.get("suspended_at"):
+                continue
             for outcome in market.get("outcomes") or []:
-                if outcome.get("line_type") not in (None, "main"):
-                    continue  # alternas/milestones ensucian el consenso
+                if outcome.get("line_type") not in (None, "main", "alternate"):
+                    continue
                 odds = american_to_decimal(outcome.get("price"))
                 if odds is None:
                     continue
@@ -269,7 +273,12 @@ def _consensus_candidates(competition_id: str, event: dict,
                     side = _norm(outcome.get("name"))
                     if side not in ("over", "under") or not player:
                         continue
-                    group = (market_key, _norm(player), point)
+                    # player_id estable: «VJ Edgecombe» y «VJ Edgecombe
+                    # (PHI)» son el mismo jugador y no deben partir
+                    # el consenso en dos grupos.
+                    group = (market_key,
+                             outcome.get("player_id") or _norm(player),
+                             point)
                     side_label = ("Más de" if side == "over" else "Menos de")
                     selection = f"{player} · {side_label}"
                 elif market_key in FOOTBALL_MARKETS:
@@ -327,6 +336,67 @@ def _consensus_candidates(competition_id: str, event: dict,
                 candidates.append(candidate)
     candidates.sort(key=lambda c: c.reference_ev, reverse=True)
     return candidates
+
+
+MILESTONE_VIG = 1.07          # implícita = justa x 1,07 (medido 2026-12-18)
+MILESTONE_VIG_CONSERVATIVE = 1.10
+
+
+def milestone_reference(payload) -> dict:
+    """Referencia de mercado de líneas bajas milestone N+ (una cara).
+
+    Caso Edgecombe +2,5 asistencias (2026-12-18): esas líneas ya
+    venían en el payload PropLine y se descartaban. Devuelve
+    {(jugador_norm, mercado, línea): {...}} con probabilidad justa
+    estimada = implícita mediana / 1,07 y conservadora / 1,10
+    (vig milestone medido cruzando 248 grupos con el consenso
+    two-way de-vig de la misma línea). Exige >=3 precios distintos
+    (clústeres: varias casas comparten proveedor y precio idéntico).
+    Referencia, nunca cuota Winamax ES ni alerta por sí sola.
+    """
+    import re
+    groups: dict[tuple, list[float]] = {}
+    labels: dict[tuple, str] = {}
+    for event in payload or []:
+        if not isinstance(event, dict):
+            continue
+        books, _ = _usable_books(event)
+        for book in books:
+            for market in book.get("markets") or []:
+                if market.get("line_type") != "milestone":
+                    continue
+                if market.get("suspended_at"):
+                    continue
+                market_key = market.get("key")
+                if market_key not in NBA_PROP_MARKETS:
+                    continue
+                for outcome in market.get("outcomes") or []:
+                    m = re.match(r"^(\d+)\+", str(outcome.get("name") or ""))
+                    player = outcome.get("description") or ""
+                    odds = american_to_decimal(outcome.get("price"))
+                    if not m or not player or odds is None:
+                        continue
+                    line = int(m.group(1)) - 0.5
+                    key = (_norm(player), market_key, line)
+                    groups.setdefault(key, []).append(odds)
+                    labels[key] = player
+    out = {}
+    for key, prices in groups.items():
+        clusters = sorted(set(round(p, 3) for p in prices))
+        if len(clusters) < 3:
+            continue
+        median_odds = statistics.median(prices)
+        implied = 1.0 / median_odds
+        out[key] = {
+            "player": labels[key], "market": key[1], "line": key[2],
+            "median_odds": round(median_odds, 3),
+            "books": len(prices), "price_clusters": len(clusters),
+            "implied_probability": round(implied, 4),
+            "fair_probability": round(min(implied / MILESTONE_VIG, 0.99), 4),
+            "conservative_probability": round(
+                min(implied / MILESTONE_VIG_CONSERVATIVE, 0.99), 4),
+        }
+    return out
 
 
 def score_event(competition_id: str, event: dict) -> TrackedEvent:

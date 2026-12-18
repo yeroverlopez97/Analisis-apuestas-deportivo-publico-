@@ -222,7 +222,7 @@ def joint_estimate(probs: list[float],
                    haircut_per_leg: float = 0.97) -> dict:
     """Producto + correlación + cuota real estimada tras recorte.
 
-    Recorte calibrado 2026-12-16 con foto real del usuario: 3 patas
+    Recorte calibrado 2026-12-16 con foto real de el usuario: 3 patas
     (Huerter +4,5 pts, Brooks +9,5 pts, Ausar +4,5 reb) con cuota
     justa ~1,52 pagaban 1,39 en Winamax: 1,39/1,52 ~= 0,914 ~=
     0,97**3. Se aplica x0,97 por pata como estimación, con rango.
@@ -542,6 +542,22 @@ CROSS_LINES = {
     "player_rebounds": (1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5),
     "player_assists": (1.5, 2.5, 3.5, 4.5, 5.5, 6.5),
 }
+# Radar/rachas: los CINCO mercados de jugador, no solo los de MyMatch.
+# Triples y PRA no entran en combinadas MyMatch/entre partidos, pero sí
+# deben verse como pick suelto a comprobar (queja 2026-12-18: solo se
+# veían rebotes/triples del feed y faltaban puntos/asistencias/PRA).
+RADAR_STAT_DEFS = {
+    **STAT_DEFS,
+    "player_threes": ("triples", 1, 0.40),
+    "player_points_rebounds_assists": ("puntos+rebotes+asistencias", 10, 0.40),
+}
+RADAR_LINES = {
+    **CROSS_LINES,
+    "player_threes": (0.5, 1.5, 2.5, 3.5),
+    "player_points_rebounds_assists": (14.5, 19.5, 24.5, 29.5, 34.5, 39.5),
+}
+BLIND_STATS = ("player_points", "player_assists",
+               "player_points_rebounds_assists")
 CROSS_METHOD_NOTE = (
     "Combinadas entre partidos: 4 patas de 4 partidos distintos, "
     "líneas bajas de puntos/rebotes/asistencias, frecuencia "
@@ -560,7 +576,7 @@ CROSS_RISK_NOTE = (
     "titulares de los 4 partidos. Análisis, no apuesta colocada.")
 
 
-def cross_leg_options(player, games, injury_status, cfg):
+def cross_leg_options(player, games, injury_status, cfg, stat_defs=None, lines=None, keep=6):
     """Patas bajas para combinada entre partidos (prob. 0,62-0,85)."""
     if injury_status and injury_status.strip().lower() in INJURY_EXCLUDE:
         return []
@@ -572,13 +588,13 @@ def cross_leg_options(player, games, injury_status, cfg):
     if minutes_recent10 < 15.0:
         return []
     options = []
-    for stat, (label, _min_thr, _ratio) in STAT_DEFS.items():
+    for stat, (label, _min_thr, _ratio) in (stat_defs or STAT_DEFS).items():
         values = [g[stat] for g in played if g.get(stat) is not None]
         if len(values) < cfg.min_sample:
             continue
         mean20 = sum(values[-20:]) / len(values[-20:])
         best = None
-        for line in CROSS_LINES[stat]:
+        for line in (lines or CROSS_LINES)[stat]:
             threshold = int(line + 0.5)
             if threshold > mean20 * 1.6:
                 continue
@@ -620,13 +636,26 @@ def cross_leg_options(player, games, injury_status, cfg):
     # Varias líneas por jugador: para cuota alta hacen falta patas
     # ~65-75%, no solo las más seguras ~85%.
     options.sort(key=lambda l: abs(l["prob"] - 0.70))
+    if stat_defs is not None:  # radar: primero una línea por mercado
+        first, rest, seen_stat = [], [], set()
+        for leg in options:
+            (rest if leg["stat"] in seen_stat else first).append(leg)
+            seen_stat.add(leg["stat"])
+        options = first + rest
     seen, kept = set(), []
     for leg in options:
         key = (leg["stat"], leg["line"])
         if key in seen: continue
         seen.add(key); kept.append(leg)
-        if len(kept) >= 6: break
+        if len(kept) >= keep: break
     return kept
+
+
+def radar_leg_options(player, games, injury_status, cfg):
+    """Rachas de los 5 mercados para explorador/radar (no combinadas)."""
+    return cross_leg_options(player, games, injury_status, cfg,
+                             stat_defs=RADAR_STAT_DEFS,
+                             lines=RADAR_LINES, keep=10)
 
 
 def build_cross_candidates(pools_by_game, cfg, limit=3):
@@ -718,7 +747,7 @@ def build_cross_candidates(pools_by_game, cfg, limit=3):
     return out
 
 
-def _streaks(cross_pools, limit=80):
+def _streaks(cross_pools, limit=100):
     """Explorador de rachas: patas con frecuencia 5/10/20 clara."""
     seen, out = set(), []
     for game, pool in cross_pools:
@@ -733,10 +762,104 @@ def _streaks(cross_pools, limit=80):
             item["event"] = (f"{game['away'].get('team_name') or game['away']['team']} @ "
                              f"{game['home'].get('team_name') or game['home']['team']}")
             item["start_time"] = game["start_utc"]
+            # Radar «comprobar en Winamax» (2026-12-18, caso Edgecombe
+            # +2,5 asistencias 19/20): el feed OddsPapi de Winamax ES
+            # no trae puntos/asistencias/PRA ni líneas bajas milestone,
+            # así que estas líneas existen en la app pero el escaneo no
+            # las ve. No se inventa cuota: se da la mínima justa y la
+            # que daría +5 % de EV con la probabilidad conservadora.
+            prob = item.get("prob") or 0
+            if prob > 0:
+                item["fair_min_odds"] = round(1.0 / prob, 2)
+                item["odds_for_5pct_ev"] = round(1.05 / prob, 2)
+            item["feed_blind_spot"] = item.get("stat") in (
+                "player_points", "player_assists",
+                "player_points_rebounds_assists")
             out.append(item)
     out.sort(key=lambda l: (l["freq10"]["pct"], l["freq20"]["pct"],
                             l["freq5"]["pct"]), reverse=True)
-    return out[:limit]
+    # Equilibrio por mercado: ningún mercado tapa a los demás; los
+    # cinco (puntos/rebotes/asistencias/triples/PRA) deben verse.
+    capped, counts = [], Counter()
+    for item in out:
+        if counts[item["stat"]] >= 25:
+            continue
+        counts[item["stat"]] += 1
+        capped.append(item)
+        if len(capped) >= limit:
+            break
+    return capped
+
+
+def _enrich_with_market_reference(streaks, now):
+    """Cruza rachas con referencia milestone PropLine ya descargada.
+
+    La frecuencia sola sobreestima (Edgecombe 19/20 = 95 % bruto; el
+    mercado milestone lo pone ~76 % justo). Manda la probabilidad
+    conservadora menor entre frecuencia suavizada y mercado. Solo
+    lee la caché local PropLine (<12 h); sin caché fresca, no toca
+    nada y la nota lo dice. Nunca crea alertas.
+    """
+    cache = (Path(__file__).resolve().parent.parent
+             / "data" / "cache" / "propline" / "basketball_nba.json")
+    try:
+        raw = json.loads(cache.read_text(encoding="utf-8"))
+        fetched = datetime.fromisoformat(raw["fetched_at"])
+        if fetched.tzinfo is None:
+            fetched = fetched.replace(tzinfo=timezone.utc)
+        if now - fetched > timedelta(hours=12):
+            return 0
+        from bot.propline import _norm, milestone_reference
+        refs = milestone_reference(raw.get("payload"))
+    except Exception:
+        return 0
+    enriched = 0
+    for s in streaks:
+        ref = refs.get((_norm(s["player"]), s["stat"], float(s["line"])))
+        if not ref:
+            continue
+        s["market_reference"] = ref
+        governing = min(s.get("prob") or 1.0,
+                        ref["conservative_probability"])
+        s["governing_probability"] = round(governing, 4)
+        if governing > 0:
+            s["fair_min_odds"] = round(1.0 / governing, 2)
+            s["odds_for_5pct_ev"] = round(1.05 / governing, 2)
+        enriched += 1
+    return enriched
+
+
+def _check_in_winamax(streaks, limit=15):
+    """Líneas fuertes que el feed no ve: comprobar cuota en Winamax.
+
+    Solo rachas al nivel MyMatch (>=85 % en 20 y >=80 % en 10) de
+    mercados ciegos en el feed (puntos/asistencias/PRA) o líneas bajas.
+    No es alerta ni recomendación: sin cuota real de Winamax ES no hay
+    doble confirmación. Vale la pena mirar solo si Winamax paga al
+    menos `odds_for_5pct_ev`; por debajo de `fair_min_odds` no hay
+    valor aunque entre casi siempre (la casa ya lo paga barato).
+    """
+    eligible = [s for s in streaks
+                if s["freq20"]["pct"] >= 0.85
+                and s["freq10"]["pct"] >= 0.80
+                and s.get("fair_min_odds") and s.get("feed_blind_spot")]
+    # Reparto entre mercados ciegos: puntos, asistencias y PRA deben
+    # verse los tres, no solo el que más rachas acumule.
+    out, counts = [], Counter()
+    for s in eligible:
+        if counts[s["stat"]] >= 5:
+            continue
+        counts[s["stat"]] += 1
+        out.append({k: s.get(k) for k in (
+            "player", "team", "stat", "stat_label", "line", "label_es",
+            "winamax_line_label", "freq5", "freq10", "freq20",
+            "last_values", "mean20", "minutes", "injury_status",
+            "prob", "fair_min_odds", "odds_for_5pct_ev", "event",
+            "start_time", "market_reference",
+            "governing_probability")})
+        if len(out) >= limit:
+            break
+    return out
 
 
 def generate(espn, now: datetime | None = None,
@@ -773,9 +896,11 @@ def generate(espn, now: datetime | None = None,
                 for r in espn.injuries() if r.get("player")}
     candidates, without, global_warnings = [], [], []
     cross_pools = []
+    radar_pools = []
     for game in games:
         pool: list[dict] = []
         cross_pool: list[dict] = []
+        radar_pool: list[dict] = []
         checked = excluded_injury = 0
         for side in ("away", "home"):
             team = game[side]["team"]
@@ -814,7 +939,9 @@ def generate(espn, now: datetime | None = None,
                     pass
                 pool.extend(leg_options(player, log, status, cfg))
                 cross_pool.extend(cross_leg_options(player, log, status, cfg))
+                radar_pool.extend(radar_leg_options(player, log, status, cfg))
         cross_pools.append((game, cross_pool))
+        radar_pools.append((game, radar_pool))
         candidate = build_candidate(game, pool, cfg)
         if candidate:
             # Back-to-back: equipo que jugó en las 36 h previas según
@@ -862,6 +989,8 @@ def generate(espn, now: datetime | None = None,
             })
     candidates.sort(key=lambda c: (c["start_time"],
                                    -c["joint_probability"]))
+    streaks = _streaks(radar_pools)
+    market_enriched = _enrich_with_market_reference(streaks, now)
     return {
         "generated_at": now.astimezone(timezone.utc).isoformat(),
         "generated_at_canary": now.astimezone(CANARY).isoformat(),
@@ -896,7 +1025,17 @@ def generate(espn, now: datetime | None = None,
         "games_considered": len(games),
         "candidates": candidates,
         "cross_game_candidates": build_cross_candidates(cross_pools, cfg),
-        "streaks": _streaks(cross_pools),
+        "streaks": streaks,
+        "check_in_winamax": _check_in_winamax(streaks),
+        "market_reference_enriched": market_enriched,
+        "check_in_winamax_note": (
+            "Líneas fuertes de puntos/asistencias/PRA que el feed "
+            "gratuito de Winamax ES no trae (solo rebotes/triples): "
+            "existen en la app como líneas bajas/milestone pero el "
+            "escaneo no las ve. No son alertas: comprobar la cuota "
+            "real en Winamax; solo hay valor si paga al menos la "
+            "cuota objetivo (+5 % EV). Por debajo de la mínima justa "
+            "no hay valor aunque entre casi siempre."),
         "cross_method_note": CROSS_METHOD_NOTE,
         "cross_risk_note": CROSS_RISK_NOTE,
         "games_without_candidate": without,
