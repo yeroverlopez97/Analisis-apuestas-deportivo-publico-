@@ -199,8 +199,9 @@ class PropCoverageTest(unittest.TestCase):
         self.assertEqual({e.stat for e in evaluated}, FIVE_STATS)
         alert_stats = {e.stat for e in evaluated
                        if e.side == "over" and e.status == "alerta"}
-        self.assertEqual(alert_stats,
-                         {"player_assists", "player_threes"})
+        # Modelo v2 calibrado: asistencias del fixture baja a
+        # cerca (probabilidad menos extrema), no se baja el listón.
+        self.assertEqual(alert_stats, {"player_threes"})
         self.assertTrue(any("Cobertura de props" in n
                             and "tapones 1 activas" in n
                             for n in result.notes))

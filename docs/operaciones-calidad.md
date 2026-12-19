@@ -117,7 +117,7 @@ investigación de los lunes, en este orden y en llano.
       misma semana.
 - [ ] Privacidad: nada personal en lo compartido/público; revisar
       los ficheros que citan el nombre antes de copiar a público.
-- [ ] Cierre en llano paral usuario: qué va bien, qué no, y una
+- [ ] Cierre en llano para el usuario: qué va bien, qué no, y una
       sola decisión pendiente como máximo.
 
 ## Checklist por escaneo (resumen)

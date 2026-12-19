@@ -4,13 +4,18 @@ Auditoría 2026-12-18: la doble confirmación de props NBA no es
 independiente (modelo y frecuencia salen del mismo gamelog ESPN y
 el modelo se encoge hacia la propia Winamax ES). La candidata a
 tercera pata es el consenso PropLine (de-vig two-way o milestone),
-pero todavía no está validada: aquí se clasifica EN SOMBRA.
+pero todavía no está validada como confirmación obligatoria:
+aquí se clasifica EN SOMBRA. Excepción posterior en el escáner:
+una ALERTA contradicha por PropLine (EV externo < -3 %) baja a
+observación; este módulo solo aporta el veredicto, no decide.
 
 Reglas de honestidad de este módulo:
-- Nunca cambia el estado real (alerta/cerca/sin valor de
-  bot/precision.py), nunca crea alertas y nunca promueve una
-  «cerca» a alerta. Solo dice qué pasaría si la confirmación
-  externa fuera obligatoria, para medirlo antes de exigirla.
+- Este módulo nunca cambia por sí solo el estado real
+  (alerta/cerca/sin valor de bot/precision.py), nunca crea
+  alertas y nunca promueve una «cerca» a alerta. Dice qué
+  pasaría si la confirmación externa fuera obligatoria; el
+  escáner usa solo el veredicto «contradice» como veto de una
+  alerta ya clasificada, nunca como promoción.
 - Sin referencia externa suficiente (>=3 casas en consenso
   two-way o >=3 clústeres de precio en milestone) el veredicto es
   «sin referencia», no un cero inventado.

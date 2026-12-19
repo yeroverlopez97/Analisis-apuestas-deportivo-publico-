@@ -1,4 +1,4 @@
-# Análisis deportivo de el usuario — bot de alertas + panel
+# Análisis deportivo del usuario — bot de alertas + panel
 
 ## Qué hay en este repositorio y cómo trabajar desde GitHub
 
@@ -20,7 +20,7 @@ Este repo privado (`yeroverlopez97/analisis-apuestas-deportivas`) guarda el
   fuente no se puede exportar; en `panel/README.md` está qué hace, el
   contrato de datos bot → panel y cómo pedir cambios. La versión
   compartida para un amigo es una foto estática que se republica con el
-  toque de el usuario tras cada escaneo.
+  toque del usuario tras cada escaneo.
 - **No se sincroniza**: `data/alerts.sqlite`, `data/panel-alertas.json`,
   cachés, estudios generados ni claves. Son datos vivos de Muse.
 
@@ -390,19 +390,23 @@ OddsPapi. Prueba real 2026-12-16: 6 llamadas PropLine rastrearon
 los 13 partidos NBA de la madrugada (antes se miraban 3-4 con
 OddsPapi) más el fútbol en ventana de 48 h; gasto OddsPapi cero.
 
-### Confirmación externa en sombra y cobertura declarada (2026-12-18)
+### Confirmación externa PropLine: sombra y veto (2026-12-18)
 
 La doble confirmación de props (modelo + frecuencia) sale del mismo
 gamelog, así que el consenso PropLine del **mismo payload ya
 rastreado (cero llamadas extra: consenso two-way de-vig de todas
 las líneas en `consensus_reference` y milestones N+) clasifica cada
-prop evaluada **en sombra** (`bot/shadow_confirmation.py`): veredicto
+prop evaluada (`bot/shadow_confirmation.py`): veredicto
 confirma / no confirma / contradice / sin referencia, EV externo
 conservador contra la cuota real de Winamax ES y estado hipotético
-si la confirmación externa fuera obligatoria. Nunca cambia el
-estado real ni promueve una «cerca» a alerta; una «cerca» bloqueada
-solo por el techo de EV con respaldo externo queda como candidata a
-revisión en sombra. Casos marcados de confirmación obligatoria en
+si la confirmación externa fuera obligatoria. La clasificación en
+sí es en sombra y nunca promueve una «cerca» a alerta; pero desde
+la integración de PulseScore el escáner sí aplica un **veto real**:
+si una prop ya era ALERTA por modelo+frecuencia y PropLine la
+contradice (EV externo < −3 %), baja a observación con ese bloqueo
+visible. Sin referencia PropLine suficiente no hay veto. Una
+«cerca» bloqueada solo por el techo de EV con respaldo externo
+queda como candidata a revisión en sombra. Casos marcados de confirmación obligatoria en
 estudio: EV conservador >+12 % y under 0,5 triples. El mismo módulo
 da señales de equipo con frecuencia 5/10/20, probabilidad suavizada
 y cuota mínima justa/objetivo (contexto para comprobar en Winamax,
@@ -980,7 +984,7 @@ independientes y no se inunda el panel. Primera pasada completa
 asistencias 188, triples 166, PRA 285; 1 alerta vigente tras veto.
 **Betfair vía PulseScore** (`betfair-sb`, Sportsbook): solo
 referencia/comparación, sin cuenta Betfair ni apostar allí sin
-decisión de el usuario. Foto 2026-12-18: 1.967 líneas idénticas
+decisión del usuario. Foto 2026-12-18: 1.967 líneas idénticas
 comparables, Winamax ES paga más en 435, Betfair en 1.402,
 iguales 130, diferencia mediana -0,05 para Winamax. La cuota de
 Betfair sale junto a la alerta/estudio como referencia.

@@ -92,6 +92,9 @@ def parse_gamelog(payload: dict) -> list[dict]:
                         meta.get("homeTeamScore"), "homeTeamScore"),
                     "away_score": _stat_value(
                         meta.get("awayTeamScore"), "awayTeamScore"),
+                    "is_home": (str(team.get("id")) == str(meta.get("homeTeamId"))
+                                if team.get("id") and meta.get("homeTeamId")
+                                else None),
                     "score": meta.get("score"),
                     "game_result": meta.get("gameResult"),
                 }

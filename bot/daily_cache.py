@@ -46,3 +46,22 @@ def prune_daily_cache(cache_dir: Path, today: date,
         except OSError:
             continue
     return removed
+
+
+def archive_snapshot(base: Path, name: str, payload_text: str,
+                     stamp: str) -> Path | None:
+    """Archiva una foto de contexto con timestamp (as-of).
+
+    Sin archivo, DunkAPI/Hoops Nightly se sobrescriben y aplicar
+    la foto de hoy a partidos pasados sería fuga en el backtest.
+    Una foto por día y fuente basta para reconstruir el as-of.
+    """
+    try:
+        day = stamp[:10]
+        out = Path(base) / "data" / "snapshots" / f"{day}-{name}.json"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        if not out.exists():
+            out.write_text(payload_text, encoding="utf-8")
+        return out
+    except OSError:
+        return None

@@ -79,7 +79,7 @@ class TestEstudio(unittest.TestCase):
         self.assertEqual(len(fixture.props), 2)  # más y menos
         over = [p for p in fixture.props if p.side == "over"][0]
         self.assertEqual(over.player, "Nikola Jokic")
-        self.assertAlmostEqual(over.projection_mean, 28.0, places=1)
+        self.assertAlmostEqual(over.projection_mean, 28.2, places=1)  # modelo v2
         self.assertIn("15 de 20", over.hit_rate)
         evs = [p.ev for p in fixture.props]
         self.assertEqual(evs, sorted(evs, reverse=True))

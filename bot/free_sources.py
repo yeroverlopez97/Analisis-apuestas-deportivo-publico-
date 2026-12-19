@@ -35,6 +35,7 @@ from pathlib import Path
 from bot.espn_football import LEAGUES as FOOTBALL_LEAGUES
 from bot.espn_football import EspnFootballClient
 from bot.espn_nba import EspnNbaClient
+from bot.daily_cache import archive_snapshot
 
 OPENFOOTBALL_FILES = {
     "laliga": "es.1",
@@ -721,8 +722,10 @@ def export_free_context(base: Path, *, hours: float = 36,
     context = service.build_context(hours=hours, now=now)
     path = Path(base) / "data" / "contexto-fuentes.json"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(context, ensure_ascii=False, indent=2),
-                    encoding="utf-8")
+    text = json.dumps(context, ensure_ascii=False, indent=2)
+    path.write_text(text, encoding="utf-8")
+    archive_snapshot(base, "contexto-fuentes", text,
+                     str(context.get("generated_at") or ""))
     return path, context
 
 

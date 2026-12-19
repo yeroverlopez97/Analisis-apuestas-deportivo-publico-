@@ -84,7 +84,7 @@ DISCARD_TAXONOMY = [
     ("inminente", "partido inminente / cuota caducable",
      ("empieza ya", "inminente")),
     ("veto_modelo_futbol", "veto del modelo de goles",
-     ("veto",)),
+     ("veto", "no lo respalda")),
     ("ev_demasiado_alto", "EV demasiado alto (sospecha de error)",
      ("demasiado alto para un modelo",)),
 ]

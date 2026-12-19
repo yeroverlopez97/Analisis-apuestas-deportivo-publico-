@@ -513,8 +513,11 @@ def _normalize_team(name: str) -> set[str]:
     text = unicodedata.normalize("NFKD", name or "")
     text = "".join(c for c in text if not unicodedata.combining(c))
     tokens = set(re.findall(r"[a-z0-9]+", text.lower()))
+    tokens = {"internazionale" if t in ("inter", "internazionale")
+              else t for t in tokens}
     return tokens - {"fc", "cf", "ud", "cd", "sd", "rc", "de", "la",
-                     "el", "los", "las", "the", "club"}
+                     "el", "los", "las", "the", "club", "milano",
+                     "milan"}
 
 
 def _teams_match(recorded: str, espn_name: str) -> bool:

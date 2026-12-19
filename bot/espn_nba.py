@@ -331,6 +331,10 @@ class EspnNbaClient:
                 "player": athlete.get("displayName"),
                 "player_id": athlete.get("id"),
                 "team": athlete.get("teamShortName") or athlete.get("teamName"),
+                "position": (athlete.get("position") or {}).get(
+                    "abbreviation") if isinstance(
+                        athlete.get("position"), dict)
+                else athlete.get("position"),
             }
             for field, names in aliases.items():
                 row[field] = next((flat[n] for n in names if flat.get(n) is not None),

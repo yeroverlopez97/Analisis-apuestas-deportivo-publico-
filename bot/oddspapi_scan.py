@@ -85,11 +85,11 @@ from .precision import (
 from .player_props import (
     STAT_LABELS_ES,
     STAT_UNIT_ES,
-    line_probabilities,
-    project_player_stat,
     prop_expected_value,
     shrink_probability,
 )
+from .prop_model import (PropContext, calibrated_probabilities,
+                         project_prop_v2)
 
 # Competiciones del proyecto en OddsPapi (verificadas el 2026-12-13:
 # fútbol sportId 10, baloncesto sportId 11, NBA tournamentId 132).
@@ -632,9 +632,10 @@ class StudyProp:
     # Probabilidad del modelo de goles (solo fútbol totales/ambos
     # marcan); segunda confirmación/veto en precision.py.
     model_probability: float | None = None
-    # Confirmación externa PropLine EN SOMBRA (auditoría
-    # 2026-12-18): veredicto y estado hipotético si fuera
-    # obligatoria. Nunca cambia status/confidence/reason reales.
+    # Confirmación externa PropLine (auditoría 2026-12-18):
+    # veredicto y estado hipotético si fuera obligatoria. La
+    # clasificación es en sombra, pero alert_veto_reason sí baja
+    # una alerta contradicha a observación (ver _prop_studies).
     external_shadow: dict | None = None
     odds_source: str = "oddspapi"  # oddspapi | pulsescore (cuota Winamax ES)
     # Veto posterior: confirmación externa que contradice o línea
@@ -1622,6 +1623,90 @@ class OddsPapiScanner:
             betfair_odds=(prop.get("betfair_odds") or {}).get(side),
             precision_cfg=self.precision_cfg)
 
+    def _team_context(self):
+        """Foto DunkAPI (ritmo/defensa) si es fresca; si no, {}.
+
+        Antes el contexto existía en data/ pero la proyección lo
+        ignoraba (factores 1,0). Foto >36 h no se usa: contexto
+        viejo es peor que ninguno.
+        """
+        if hasattr(self, "_team_context_cache"):
+            return self._team_context_cache
+        teams = {}
+        try:
+            path = Path(__file__).resolve().parent.parent / \
+                "data" / "dunkapi-contexto.json"
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            generated = datetime.fromisoformat(
+                str(payload.get("generated_at")).replace("Z", "+00:00"))
+            age_h = (self.now - generated).total_seconds() / 3600.0
+            if age_h <= 36:
+                for team in payload.get("team_stats") or []:
+                    teams[normalize_player_name(
+                        team.get("display_name", ""))] = team
+                    teams[str(team.get("abbrev", "")).lower()] = team
+                # DunkAPI dice «LA Clippers» y PulseScore/OddsPapi
+                # «Los Angeles Clippers»: sin alias el contexto v2
+                # de ese partido quedaba en 1,0 en silencio.
+                if "la clippers" in teams:
+                    teams.setdefault("los angeles clippers",
+                                     teams["la clippers"])
+        except Exception:
+            teams = {}
+        self._team_context_cache = teams
+        return teams
+
+    def _prop_context_for(self, fixture, row, stat, recent_games):
+        teams = self._team_context()
+        home_name = fixture.get("participant1Name", "")
+        away_name = fixture.get("participant2Name", "")
+        home = teams.get(normalize_player_name(home_name))
+        away = teams.get(normalize_player_name(away_name))
+        if away is None and normalize_player_name(away_name) == \
+                "los angeles clippers":
+            away = teams.get("la clippers")
+        player_team = str(row.get("team") or "")
+        is_home = None
+        opponent = None
+        if player_team:
+            key = normalize_player_name(player_team)
+            if home and (key == normalize_player_name(home_name)
+                         or player_team.lower()
+                         == str(home.get("abbrev", "")).lower()):
+                is_home, opponent = True, away
+            elif away and (key == normalize_player_name(away_name)
+                           or player_team.lower()
+                           == str(away.get("abbrev", "")).lower()):
+                is_home, opponent = False, home
+        game_pace = league_pace = opponent_factor = None
+        if home and away and teams:
+            unique = {id(t): t for t in teams.values()}
+            league_pace = statistics.fmean(
+                t["pace"] for t in unique.values() if t.get("pace"))
+            game_pace = statistics.fmean(
+                [home["pace"], away["pace"]])
+            if opponent and stat in ("player_points", "player_threes",
+                                     "player_points_rebounds_assists"):
+                league_def = statistics.fmean(
+                    t["def_rating"] for t in unique.values()
+                    if t.get("def_rating"))
+                if opponent.get("def_rating") and league_def:
+                    opponent_factor = opponent["def_rating"] / league_def
+        rest_days = None
+        start = fixture.get("_start")
+        if recent_games and isinstance(start, datetime):
+            try:
+                last = datetime.fromisoformat(
+                    str(recent_games[-1].get("date")).replace(
+                        "Z", "+00:00"))
+                rest_days = max(0, (start.date() - last.date()).days - 1)
+            except Exception:
+                rest_days = None
+        return PropContext(
+            game_pace=game_pace, league_pace=league_pace or 100.0,
+            opponent_factor=opponent_factor, is_home=is_home,
+            rest_days=rest_days)
+
     def _prop_studies(self, catalog, fixture, comp, event, candidate,
                       notes: list[str], result=None
                       ) -> tuple[list[StudyProp], int, dict]:
@@ -1742,8 +1827,8 @@ class OddsPapiScanner:
             if _proj_key in _projection_cache:
                 projection, expected_minutes, injury = \
                     _projection_cache[_proj_key]
-                p_over, p_under, p_push = line_probabilities(
-                    projection.mean, projection.sd, prop["line"], stat=stat)
+                p_over, p_under, p_push = calibrated_probabilities(
+                    projection.mean, projection.sd, prop["line"], stat)
                 # salta al cálculo de lados reutilizando proyección
                 market_probs = {}
                 try:
@@ -1775,44 +1860,21 @@ class OddsPapiScanner:
                     injury = self.prop_context.injury_status(prop["player"])
                 except Exception:
                     injury = None
-            if recent_games:
-                values = [float(g[stat]) for g in recent_games]
-                paired = [(float(g[stat]), float(g["minutes"]))
-                          for g in recent_games if g.get("minutes")]
-                recent_sd = (statistics.pstdev(values)
-                             if len(values) > 1 else None)
-                # Tasa por minuto: la media reciente ya refleja los
-                # minutos recientes; escalarla otra vez duplicaba el
-                # cambio de rol. Mezcla temporada/reciente por minuto.
-                season_rate = season_mean / season_minutes
-                recent_rate = (sum(v for v, _ in paired)
-                               / sum(m for _, m in paired)
-                               if paired else season_rate)
-                blended_rate = 0.5 * season_rate + 0.5 * recent_rate
-                mins = [m for _, m in paired]
-                recent_minutes = (statistics.fmean(mins[-10:])
-                                  if mins else season_minutes)
-                expected_minutes = (0.5 * season_minutes
-                                    + 0.5 * recent_minutes)
-                if injury and injury.lower() in (
-                        "day-to-day", "questionable", "doubtful"):
-                    expected_minutes *= 0.90
-                projection = project_player_stat(
-                    stat=stat,
-                    recent_per_game=blended_rate * expected_minutes,
-                    recent_minutes=expected_minutes,
-                    expected_minutes=expected_minutes,
-                    recent_sd=recent_sd)
-            else:
-                expected_minutes = season_minutes
-                projection = project_player_stat(
-                    stat=stat, recent_per_game=season_mean,
-                    recent_minutes=season_minutes,
-                    expected_minutes=season_minutes)
+            # Modelo v2 (auditoría 2026-12-18): tasa/minuto con
+            # decaimiento encogida a temporada, minutos EWMA,
+            # dispersión residual + incertidumbre de minutos y
+            # contexto real rival/ritmo/localía/descanso encogido.
+            context = self._prop_context_for(
+                fixture, row, stat, recent_games)
+            projection, expected_minutes = project_prop_v2(
+                stat=stat, season_mean=season_mean,
+                season_minutes=season_minutes,
+                recent_games=recent_games, context=context,
+                injury=injury)
             _projection_cache[_proj_key] = (
                 projection, expected_minutes, injury)
-            p_over, p_under, p_push = line_probabilities(
-                projection.mean, projection.sd, prop["line"], stat=stat)
+            p_over, p_under, p_push = calibrated_probabilities(
+                projection.mean, projection.sd, prop["line"], stat)
             # Probabilidad justa del propio mercado de la prop
             # (de-vig Shin más/menos): prior para encoger el modelo.
             market_probs = {}
@@ -1833,10 +1895,10 @@ class OddsPapiScanner:
                     market_probs, _rate_cache))
         rows.sort(key=lambda p: quality_sort_key(p.assessment),
                   reverse=True)
-        # Confirmación externa en sombra: contraste con el consenso
-        # PropLine del mismo payload de rastreo. No cambia ningún
-        # estado real; sin rastreo PropLine, sin referencia y se
-        # dice en el resumen solo si hay alerta/cerca que juzgar.
+        # Confirmación externa: contraste con el consenso PropLine
+        # del mismo payload de rastreo. La clasificación es en
+        # sombra; solo el veredicto «contradice» veta una alerta
+        # ya clasificada (abajo). Sin rastreo PropLine no hay veto.
         if self._prop_consensus or self._prop_milestones:
             for row in rows:
                 external = external_reference_for_prop(

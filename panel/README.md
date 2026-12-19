@@ -1,6 +1,6 @@
 # Panel de análisis deportivo (Muse)
 
-El panel que usal usuario —Picks de valor agrupados por partido/equipo
+El panel que usa el usuario —Picks de valor agrupados por partido/equipo
 sin scroll infinito (alerta primera, resto tras «Ver más»), Señales de
 hoy/madrugada, Consultorio estadístico, Preguntar, NBA (equipos y
 jugadores), Partidos y Rendimiento— es una **app interactiva
@@ -192,3 +192,29 @@ registrada todavía» cuando `latest_feed_observation` es null (no
 mirado no es sin líneas). Tipos fuera del alcance vistos en la foto
 aparecen con `in_scope: false`. Así el panel puede decir «sin línea
 Winamax en el feed» en vez de que el mercado desaparezca.
+## Picks: valor del modelo frente a valor confirmado
+
+En Picks, un EV alto no basta para ser ALERTA. Cada tarjeta que no
+alerta debe abrir con una banda grande «No es alerta porque: …» con
+el bloqueo principal en lenguaje llano (muestra o minutos
+insuficientes, lesión/duda, frecuencia que no confirma, EV
+conservador fuera de la banda +5 % a +15 %, cuota fuera de rango,
+referencias que discrepan o veto PropLine), y el resto de motivos
+plegados. En props NBA se separan siempre «Valor según el modelo»
+(`ev`) y «Valor confirmado prudente» (`conservativeEv`, el menor
+entre modelo y frecuencia suavizada): manda el confirmado. En
+partidos, el EV es contra la referencia sharp y solo confirma si
+Pinnacle y Polymarket están de acuerdo. Los EV se muestran con un
+decimal y coma española (p. ej. +8,7 %), sin redondear a entero ni
+mostrar «-0,0 %». El veto PropLine es real solo para bajar una
+alerta contradicha (EV externo < −3 %) a observación; PropLine
+nunca promueve un pick a alerta.
+Valor estadístico (presentación, 2026-12-18): Picks destaca con
+filtro y etiqueta los picks de cuota >1,50 cuyo respaldo
+(frecuencia 5/10/20 o proyección frente a línea) supera el listón
+de la cuota («necesitas acertar» = 100/cuota; a 1,60, 62,5 %).
+Es una forma de mirar primero lo que el usuario considera valor, no
+una rebaja de puertas: si no pasa muestra, minutos, lesión,
+frecuencia, banda de EV confirmado +5 % a +15 % y veto PropLine,
+sigue en observación con su «No es alerta porque…», nunca como
+alerta confirmada.

@@ -11,6 +11,7 @@ from __future__ import annotations
 import json, subprocess, sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from .daily_cache import archive_snapshot
 
 HELPER = Path.home() / "workspace/custom-connectors/custom.dunkapi/bin/dunkapi.py"
 COSTS = {"get_injuries": 2, "get_starting_lineups": 2, "get_team_stats": 5}
@@ -63,7 +64,9 @@ def refresh_dunkapi(base, *, force=False, now=None, caller=_call):
         "team_stats": sections["get_team_stats"],
     }
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(context, ensure_ascii=False, indent=1))
+    text = json.dumps(context, ensure_ascii=False, indent=1)
+    out.write_text(text)
+    archive_snapshot(base, "dunkapi-contexto", text, now.isoformat())
     return out, context, spent
 
 def format_dunkapi_es(context, spent):

@@ -7,7 +7,7 @@ mercados y calibra bien en totales (error ~2 puntos por decil),
 pero sobreestima «ambos marcan» unos 3-5 puntos. Eso sostiene un
 uso concreto y limitado, el que se implementa aquí:
 
-- Solo mercados de goles: totales 1,5/2,5/3,5 y ambos marcan.
+- Solo mercados de goles: totales 0,5-4,5 y ambos marcan.
 - Solo como veto suave en bot/precision.py: si el modelo da a la
   selección una probabilidad muy por debajo de la que exige la
   cuota (margen configurable, 8 puntos por defecto), la alerta
@@ -41,6 +41,7 @@ SHADOW_PARAMS = BacktestParams(
     shrink_k=20.0, lambda_shrink=1.0, rho=-0.10, min_prior_matches=5)
 
 GOAL_FAMILIES = ("totals", "both_teams_score")
+PRIOR_SEASON_WEIGHT = 0.5  # auditoría 2026-12-18: mejora LL y cobertura
 
 
 def current_season_year(today: date | None = None) -> int:
@@ -64,11 +65,14 @@ class FootballShadowModel:
         self.today = today
         self._league_cache: dict[str, list[dict]] = {}
 
-    def _season_matches(self, competition_id: str) -> list[dict]:
-        if competition_id not in self._league_cache:
-            self._league_cache[competition_id] = self.client.season_matches(
-                competition_id, current_season_year(self.today))
-        return self._league_cache[competition_id]
+    def _season_matches(self, competition_id: str,
+                        season_year: int | None = None) -> list[dict]:
+        year = season_year or current_season_year(self.today)
+        key = f"{competition_id}:{year}"
+        if key not in self._league_cache:
+            self._league_cache[key] = self.client.season_matches(
+                competition_id, year)
+        return self._league_cache[key]
 
     def probability(self, *, competition_id: str, home_team: str,
                     away_team: str, market_family: str, outcome: str,
@@ -78,18 +82,31 @@ class FootballShadowModel:
             return None
         try:
             matches = self._season_matches(competition_id)
+            try:
+                prior = self._season_matches(
+                    competition_id,
+                    current_season_year(self.today) - 1)
+            except Exception:
+                prior = []
         except Exception:
             return None  # ESPN caído: contexto, no tumbar el escaneo
         cutoff = None
         if start_time is not None:
             cutoff = start_time.astimezone(timezone.utc).isoformat()
         teams: dict[str, _TeamState] = {}
-        played = home_goals = away_goals = 0
+        played = home_goals = away_goals = 0.0
         home_key = away_key = None
-        for match in matches:
+        current_played: dict[str, int] = {}
+        # Temporada anterior descontada al 50 %: inicializa equipos
+        # y liga (cobertura validación 65,8 % -> 90,6 %, LL veto
+        # 2,4841 -> 2,4705). Ascendidos sin historial: mínimo actual.
+        weighted = [(m, PRIOR_SEASON_WEIGHT, False) for m in prior]
+        weighted += [(m, 1.0, True) for m in matches]
+        for match, weight, is_current in weighted:
             if match.get("state") != "post":
                 continue
-            if cutoff and (match.get("start_utc") or "") >= cutoff:
+            if is_current and cutoff and \
+                    (match.get("start_utc") or "") >= cutoff:
                 continue
             hg, ag = match["home"].get("score"), match["away"].get("score")
             if hg is None or ag is None:
@@ -97,22 +114,29 @@ class FootballShadowModel:
             for side, gf, ga in (("home", hg, ag), ("away", ag, hg)):
                 name = match[side]["team"] or ""
                 state = teams.setdefault(name, _TeamState())
-                state.played += 1
-                state.goals_for += gf
-                state.goals_against += ga
-                if side == "home" and _teams_match(home_team, name):
+                state.played += weight
+                state.goals_for += weight * gf
+                state.goals_against += weight * ga
+                if is_current:
+                    current_played[name] = current_played.get(name, 0) + 1
+                if _teams_match(home_team, name):
                     home_key = name
-                if side == "away" and _teams_match(away_team, name):
+                if _teams_match(away_team, name):
                     away_key = name
-            played += 1
-            home_goals += hg
-            away_goals += ag
+            played += weight
+            home_goals += weight * hg
+            away_goals += weight * ag
         if not home_key or not away_key or played < 20:
             return None
         home_state, away_state = teams[home_key], teams[away_key]
-        if (home_state.played < self.params.min_prior_matches
-                or away_state.played < self.params.min_prior_matches):
-            return None
+        # Con arrastre, el mínimo se exige en partidos actuales
+        # solo si el equipo no tiene historial anterior suficiente.
+        for key, state in ((home_key, home_state),
+                           (away_key, away_state)):
+            if (state.played < self.params.min_prior_matches
+                    and current_played.get(key, 0)
+                    < self.params.min_prior_matches):
+                return None
         home_xg, away_xg = _lambdas(
             home_state, away_state,
             league_home_avg=home_goals / played,
@@ -121,7 +145,7 @@ class FootballShadowModel:
             lambda_shrink=self.params.lambda_shrink)
         probs = market_probabilities(
             home_xg, away_xg, rho=self.params.rho,
-            total_lines=(1.5, 2.5, 3.5), handicap_lines=())
+            total_lines=(0.5, 1.5, 2.5, 3.5, 4.5), handicap_lines=())
         if market_family == "both_teams_score":
             if outcome.strip() == "Sí":
                 return probs.both_teams_score
